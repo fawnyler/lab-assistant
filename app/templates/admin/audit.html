@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Журнал действий — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/admin/">Админ-панель</a></li>
+        <li class="breadcrumb-item active">Журнал действий</li>
+    </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2><i class="bi bi-journal-text"></i> Журнал действий</h2>
+    <span class="text-muted">Всего записей: {{ total }}</span>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="d-flex align-items-center gap-2">
+            <label class="form-label mb-0 text-nowrap">Фильтр по действию:</label>
+            <select name="action" class="form-select form-select-sm" style="width: auto;">
+                <option value="">Все</option>
+                {% set action_labels = {
+                    'submission_created': 'Создание работы',
+                    'check_started': 'Начало проверки',
+                    'check_completed': 'Завершение проверки',
+                    'feedback_modified': 'Изменение обратной связи',
+                    'grade_approved': 'Утверждение оценки',
+                    'grade_sent_to_lms': 'Передача в СДО'
+                } %}
+                {% for a in all_actions %}
+                <option value="{{ a }}" {% if a == action_filter %}selected{% endif %}>
+                    {{ action_labels.get(a, a) }}
+                </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Применить</button>
+            {% if action_filter %}
+            <a href="/admin/audit" class="btn btn-sm btn-outline-secondary">Сбросить</a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm table-hover">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Дата</th>
+                <th>Пользователь</th>
+                <th>Действие</th>
+                <th>Сущность</th>
+                <th>ID</th>
+                <th>Детали</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for log in logs %}
+            <tr>
+                <td class="text-muted">{{ log.id }}</td>
+                <td class="text-nowrap">{{ log.created_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                <td>
+                    {% if log.user_id %}
+                        {{ users_map.get(log.user_id, 'ID: ' ~ log.user_id) }}
+                    {% else %}
+                        <span class="text-muted">Система</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% set action_labels = {
+                        'submission_created': ('Создание работы', 'primary'),
+                        'check_started': ('Начало проверки', 'warning'),
+                        'check_completed': ('Завершение проверки', 'success'),
+                        'feedback_modified': ('Изменение ОС', 'info'),
+                        'grade_approved': ('Утверждение', 'success'),
+                        'grade_sent_to_lms': ('Передача в СДО', 'success')
+                    } %}
+                    {% set label = action_labels.get(log.action, (log.action, 'secondary')) %}
+                    <span class="badge bg-{{ label[1] }}">{{ label[0] }}</span>
+                </td>
+                <td>{{ log.entity_type }}</td>
+                <td>{{ log.entity_id }}</td>
+                <td>
+                    {% if log.details %}
+                    <small class="text-muted">{{ log.details | tojson }}</small>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if total_pages > 1 %}
+<nav>
+    <ul class="pagination justify-content-center">
+        {% if page > 1 %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page - 1 }}{% if action_filter %}&action={{ action_filter }}{% endif %}">
+                &laquo;
+            </a>
+        </li>
+        {% endif %}
+        {% for p in range(1, total_pages + 1) %}
+        <li class="page-item {% if p == page %}active{% endif %}">
+            <a class="page-link" href="?page={{ p }}{% if action_filter %}&action={{ action_filter }}{% endif %}">
+                {{ p }}
+            </a>
+        </li>
+        {% endfor %}
+        {% if page < total_pages %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page + 1 }}{% if action_filter %}&action={{ action_filter }}{% endif %}">
+                &raquo;
+            </a>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}

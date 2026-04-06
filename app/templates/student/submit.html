@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Отправка работы — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/student/assignments">Задания</a></li>
+        <li class="breadcrumb-item active">{{ assignment.title }}</li>
+    </ol>
+</nav>
+
+<h2>{{ assignment.title }}</h2>
+<p class="text-muted">{{ assignment.description }}</p>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <i class="bi bi-upload"></i> Загрузка файлов
+                <span class="badge bg-secondary float-end">Попытка {{ attempts_used + 1 }} из {{ assignment.max_attempts }}</span>
+            </div>
+            <div class="card-body">
+                <form id="submitForm" enctype="multipart/form-data">
+                    <input type="hidden" name="assignment_id" value="{{ assignment.id }}">
+
+                    {% if assignment.assignment_type in ('code', 'code_and_report') %}
+                    <div class="mb-3">
+                        <label for="code_file" class="form-label">Файл с кодом</label>
+                        <input type="file" class="form-control" id="code_file" name="code_file"
+                               accept=".py,.zip,.java,.c,.cpp,.h,.hpp,.js,.ts,.rb,.go,.rs,.cs,.kt,.swift,.r,.m" required>
+                        <div class="form-text">Поддерживаемые форматы: .py, .java, .c, .cpp, .js, .ts, .go, .rs, .zip и др.</div>
+                    </div>
+                    {% endif %}
+
+                    {% if assignment.assignment_type in ('report', 'code_and_report') %}
+                    <div class="mb-3">
+                        <label for="report_file" class="form-label">Отчёт</label>
+                        <input type="file" class="form-control" id="report_file" name="report_file"
+                               accept=".docx,.pdf,.txt,.md,.odt,.rtf"
+                               {% if assignment.assignment_type == 'report' %}required{% endif %}>
+                        <div class="form-text">Поддерживаемые форматы: .docx, .pdf, .txt, .md, .odt, .rtf</div>
+                    </div>
+                    {% endif %}
+
+                    <button type="submit" class="btn btn-primary" id="submitBtn">
+                        <i class="bi bi-send"></i> Отправить на проверку
+                    </button>
+                </form>
+
+                <div id="submitResult" class="mt-3" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">Информация</div>
+            <div class="card-body">
+                <ul class="list-unstyled">
+                    <li><strong>Тип:</strong> {{ assignment.assignment_type }}</li>
+                    <li><strong>Макс. балл:</strong> {{ assignment.max_score }}</li>
+                    <li><strong>Лимит времени:</strong> {{ assignment.time_limit_sec }} сек</li>
+                    <li><strong>Лимит памяти:</strong> {{ assignment.memory_limit_mb }} МБ</li>
+                    {% if assignment.deadline %}
+                    <li><strong>Дедлайн:</strong> {{ assignment.deadline.strftime('%d.%m.%Y %H:%M') }}</li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('submitForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    const resultDiv = document.getElementById('submitResult');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Отправка...';
+
+    const formData = new FormData(this);
+    try {
+        const resp = await fetch('/api/submissions', {method: 'POST', body: formData});
+        const data = await resp.json();
+        if (resp.ok) {
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'mt-3 alert alert-success';
+            resultDiv.innerHTML = 'Работа отправлена! Перенаправление...';
+            setTimeout(() => {
+                window.location.href = '/student/submission/' + data.submission_id;
+            }, 1000);
+        } else {
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'mt-3 alert alert-danger';
+            resultDiv.textContent = data.detail || 'Ошибка отправки';
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-send"></i> Отправить на проверку';
+        }
+    } catch(err) {
+        resultDiv.style.display = 'block';
+        resultDiv.className = 'mt-3 alert alert-danger';
+        resultDiv.textContent = 'Ошибка сети: ' + err.message;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-send"></i> Отправить на проверку';
+    }
+});
+</script>
+{% endblock %}

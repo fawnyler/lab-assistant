@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Задания — LabAssistant{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2><i class="bi bi-journal-text"></i> Задания курса</h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createModal">
+        <i class="bi bi-plus-circle"></i> Создать задание
+    </button>
+</div>
+
+{% if assignments %}
+<div class="table-responsive">
+    <table class="table table-hover">
+        <thead>
+            <tr>
+                <th>Название</th>
+                <th>Тип</th>
+                <th>Макс. балл</th>
+                <th>Критерии</th>
+                <th>Дедлайн</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in assignments %}
+            <tr>
+                <td><strong>{{ a.title }}</strong></td>
+                <td><span class="badge bg-info">{{ a.assignment_type }}</span></td>
+                <td>{{ a.max_score }}</td>
+                <td>{{ a.criteria | length }}</td>
+                <td>{{ a.deadline.strftime('%d.%m.%Y %H:%M') if a.deadline else '—' }}</td>
+                <td>
+                    <a href="/teacher/assignment/{{ a.id }}/setup" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-gear"></i> Настроить
+                    </a>
+                    <a href="/teacher/assignment/{{ a.id }}/submissions" class="btn btn-outline-success btn-sm">
+                        <i class="bi bi-people"></i> Работы
+                    </a>
+                    <a href="/teacher/assignment/{{ a.id }}/dashboard" class="btn btn-outline-info btn-sm">
+                        <i class="bi bi-bar-chart"></i> Статистика
+                    </a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">
+    Нет заданий. Создайте первое задание.
+</div>
+{% endif %}
+
+<!-- Modal создания задания -->
+<div class="modal fade" id="createModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Создать задание</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="createForm">
+                    <div class="mb-3">
+                        <label class="form-label">Название</label>
+                        <input type="text" class="form-control" id="create_title" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Описание</label>
+                        <textarea class="form-control" id="create_description" rows="3"></textarea>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Тип работы</label>
+                            <select class="form-select" id="create_type">
+                                <option value="code">Код</option>
+                                <option value="report">Отчёт</option>
+                                <option value="code_and_report" selected>Код + Отчёт</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Макс. балл</label>
+                            <input type="number" class="form-control" id="create_max_score" value="100">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Макс. попыток</label>
+                            <input type="number" class="form-control" id="create_max_attempts" value="3">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Дедлайн</label>
+                            <input type="datetime-local" class="form-control" id="create_deadline">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary" id="createBtn">Создать</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('createBtn').addEventListener('click', async function() {
+    const deadlineVal = document.getElementById('create_deadline').value;
+    const data = {
+        course_id: {{ user.course_id }},
+        title: document.getElementById('create_title').value,
+        description: document.getElementById('create_description').value,
+        assignment_type: document.getElementById('create_type').value,
+        max_score: parseFloat(document.getElementById('create_max_score').value),
+        max_attempts: parseInt(document.getElementById('create_max_attempts').value),
+        deadline: deadlineVal ? deadlineVal + ':00' : null,
+    };
+    try {
+        const resp = await fetch('/api/assignments', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data),
+        });
+        if (resp.ok) {
+            window.location.reload();
+        } else {
+            const err = await resp.json();
+            alert(err.detail || 'Ошибка создания');
+        }
+    } catch(e) {
+        alert('Ошибка: ' + e.message);
+    }
+});
+</script>
+{% endblock %}

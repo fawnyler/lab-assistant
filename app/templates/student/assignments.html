@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Мои задания — LabAssistant{% endblock %}
+
+{% block content %}
+<h2><i class="bi bi-list-task"></i> Мои задания</h2>
+<hr>
+
+{% if assignment_data %}
+<div class="row">
+    {% for item in assignment_data %}
+    <div class="col-md-6 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">{{ item.assignment.title }}</h5>
+                <p class="card-text text-muted">{{ item.assignment.description[:150] }}{% if item.assignment.description|length > 150 %}...{% endif %}</p>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="badge bg-info">{{ item.assignment.assignment_type }}</span>
+                    <span class="text-muted small">Макс. балл: {{ item.assignment.max_score }}</span>
+                </div>
+                <p class="small mb-1">
+                    Попыток: {{ item.attempts_used }} / {{ item.assignment.max_attempts }}
+                </p>
+                {% if item.assignment.deadline %}
+                <p class="small text-muted mb-2">
+                    <i class="bi bi-clock"></i> Дедлайн: {{ item.assignment.deadline.strftime('%d.%m.%Y %H:%M') }}
+                </p>
+                {% endif %}
+
+                {% if item.latest_submission %}
+                <p class="small mb-2">
+                    Последняя попытка:
+                    {% if item.latest_submission.status == 'checking' %}
+                        <span class="badge bg-warning">Проверяется</span>
+                    {% elif item.latest_submission.status == 'awaiting_moderation' %}
+                        <span class="badge bg-info">Ожидает модерации</span>
+                    {% elif item.latest_submission.status == 'approved' %}
+                        <span class="badge bg-success">Проверено</span>
+                    {% elif item.latest_submission.status == 'sent_to_lms' %}
+                        <span class="badge bg-success">Оценка выставлена</span>
+                    {% elif item.latest_submission.status == 'needs_fix' %}
+                        <span class="badge bg-danger">Требуется исправление</span>
+                    {% else %}
+                        <span class="badge bg-secondary">{{ item.latest_submission.status }}</span>
+                    {% endif %}
+                </p>
+                {% endif %}
+            </div>
+            <div class="card-footer">
+                {% if item.latest_submission %}
+                <a href="/student/submission/{{ item.latest_submission.id }}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-eye"></i> Результат
+                </a>
+                {% endif %}
+                {% if item.attempts_used < item.assignment.max_attempts %}
+                <a href="/student/submit/{{ item.assignment.id }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-upload"></i> Отправить работу
+                </a>
+                {% else %}
+                <span class="text-muted small">Попытки исчерпаны</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-info">
+    <i class="bi bi-info-circle"></i> Нет доступных заданий.
+</div>
+{% endif %}
+{% endblock %}

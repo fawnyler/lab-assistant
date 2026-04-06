@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Настройки LTI — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/admin/">Админ-панель</a></li>
+        <li class="breadcrumb-item active">Настройки LTI</li>
+    </ol>
+</nav>
+
+<h2><i class="bi bi-shield-lock"></i> Настройки LTI 1.3</h2>
+
+{% if configs %}
+<div class="table-responsive mt-3">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Issuer</th>
+                <th>Client ID</th>
+                <th>Deployment ID</th>
+                <th>Дата создания</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in configs %}
+            <tr>
+                <td>{{ c.issuer }}</td>
+                <td><code>{{ c.client_id }}</code></td>
+                <td>{{ c.deployment_id }}</td>
+                <td>{{ c.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info mt-3">
+    Конфигурация LTI не настроена.
+</div>
+{% endif %}
+
+<div class="card mt-4">
+    <div class="card-header">Добавить конфигурацию LTI</div>
+    <div class="card-body">
+        <form id="ltiForm">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Issuer URL</label>
+                    <input type="url" class="form-control" id="lti_issuer" placeholder="https://moodle.university.ru">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Client ID</label>
+                    <input type="text" class="form-control" id="lti_client_id">
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Auth Login URL</label>
+                    <input type="url" class="form-control" id="lti_auth_login_url">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Auth Token URL</label>
+                    <input type="url" class="form-control" id="lti_auth_token_url">
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Key Set URL (JWKS)</label>
+                    <input type="url" class="form-control" id="lti_key_set_url">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Deployment ID</label>
+                    <input type="text" class="form-control" id="lti_deployment_id">
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Private Key (PEM)</label>
+                <textarea class="form-control" id="lti_private_key" rows="4" placeholder="-----BEGIN RSA PRIVATE KEY-----"></textarea>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Public Key (PEM)</label>
+                <textarea class="form-control" id="lti_public_key" rows="4" placeholder="-----BEGIN PUBLIC KEY-----"></textarea>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="saveLtiConfig()">Сохранить</button>
+        </form>
+    </div>
+</div>
+
+<div class="card mt-4">
+    <div class="card-header">Эндпоинты инструмента</div>
+    <div class="card-body">
+        <table class="table table-bordered">
+            <tr><td>OIDC Login URL</td><td><code>{{ request.url_for('lti_login') }}</code></td></tr>
+            <tr><td>Launch URL</td><td><code>{{ request.url_for('lti_launch') }}</code></td></tr>
+            <tr><td>JWKS URL</td><td><code>{{ request.url_for('lti_jwks') }}</code></td></tr>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function saveLtiConfig() {
+    const data = {
+        issuer: document.getElementById('lti_issuer').value,
+        client_id: document.getElementById('lti_client_id').value,
+        auth_login_url: document.getElementById('lti_auth_login_url').value,
+        auth_token_url: document.getElementById('lti_auth_token_url').value,
+        key_set_url: document.getElementById('lti_key_set_url').value,
+        deployment_id: document.getElementById('lti_deployment_id').value,
+        private_key: document.getElementById('lti_private_key').value,
+        public_key: document.getElementById('lti_public_key').value,
+    };
+
+    try {
+        const resp = await fetch('/admin/api/lti', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data),
+        });
+        if (resp.ok) {
+            alert('Конфигурация сохранена!');
+            window.location.reload();
+        } else {
+            const err = await resp.json();
+            alert('Ошибка: ' + (err.detail || 'Не удалось сохранить'));
+        }
+    } catch(e) {
+        alert('Ошибка сети: ' + e.message);
+    }
+}
+</script>
+{% endblock %}

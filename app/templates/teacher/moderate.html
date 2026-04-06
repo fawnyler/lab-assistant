@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block title %}Модерация — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/teacher/assignments">Задания</a></li>
+        <li class="breadcrumb-item"><a href="/teacher/assignment/{{ submission.assignment.id }}/submissions">Работы</a></li>
+        <li class="breadcrumb-item active">Модерация</li>
+    </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>
+        <i class="bi bi-pencil-square"></i>
+        {{ submission.student.display_name }} — Попытка #{{ submission.attempt_number }}
+    </h2>
+    <div>
+        {% if submission.status == 'awaiting_moderation' %}
+            <span class="badge bg-info fs-6">Ожидает модерации</span>
+        {% elif submission.status == 'approved' %}
+            <span class="badge bg-success fs-6">Утверждено</span>
+        {% endif %}
+    </div>
+</div>
+
+{% if submission.assignment.description %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-journal-text"></i> Описание задания</div>
+    <div class="card-body">
+        <p style="white-space: pre-wrap;">{{ submission.assignment.description }}</p>
+    </div>
+</div>
+{% endif %}
+
+{% if submission.files %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-paperclip"></i> Загруженные файлы</div>
+    <div class="card-body">
+        <ul class="list-unstyled mb-0">
+            {% for f in submission.files %}
+            <li class="mb-1">
+                {% if f.file_type == 'code' %}
+                    <i class="bi bi-file-earmark-code text-primary"></i>
+                {% elif f.file_type == 'report' %}
+                    <i class="bi bi-file-earmark-text text-success"></i>
+                {% else %}
+                    <i class="bi bi-file-earmark text-secondary"></i>
+                {% endif %}
+                <strong>{{ f.original_name }}</strong>
+                <span class="text-muted small">({{ (f.file_size / 1024) | round(1) }} КБ)</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+{% if submission.plagiarism_reports %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle"></i> <strong>Обнаружены совпадения:</strong>
+    {% for pr in submission.plagiarism_reports %}
+    <div class="mt-1">
+        Совпадение с попыткой #{{ pr.compared_submission_id }}:
+        <strong>{{ (pr.similarity_score * 100) | round(1) }}%</strong>
+        (метод: {{ pr.method }})
+        {% if pr.similarity_score > 0.85 %}
+            <span class="badge bg-danger">Высокое подозрение</span>
+        {% else %}
+            <span class="badge bg-warning">Умеренное сходство</span>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-robot"></i> Результаты автопроверки</div>
+    <div class="card-body">
+        <div class="accordion" id="checksAccordion">
+            {% for check_type, check in checks.items() %}
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#check_{{ check_type }}">
+                        {% if check_type == 'tests' %}
+                            <i class="bi bi-play-circle"></i>&nbsp; Автотесты
+                            {% if check.payload and check.payload.summary %}
+                                &nbsp;({{ check.payload.summary.passed }}/{{ check.payload.summary.total }})
+                            {% endif %}
+                        {% elif check_type == 'quality' %}
+                            <i class="bi bi-code-slash"></i>&nbsp; Качество кода
+                            {% if check.payload and check.payload.issues %}
+                                &nbsp;({{ check.payload.issues | length }} замечаний)
+                            {% endif %}
+                        {% elif check_type == 'report_structure' %}
+                            <i class="bi bi-list-check"></i>&nbsp; Структура отчёта
+                        {% elif check_type == 'report_semantic' %}
+                            <i class="bi bi-brain"></i>&nbsp; Семантический анализ
+                        {% endif %}
+                    </button>
+                </h2>
+                <div id="check_{{ check_type }}" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        {% if check.payload %}
+                        {% if check_type == 'tests' and check.payload.cases %}
+                        <table class="table table-sm">
+                            <thead><tr><th>Тест</th><th>Статус</th><th>Время</th><th>Сообщение</th></tr></thead>
+                            <tbody>
+                            {% for case in check.payload.cases %}
+                            <tr class="{% if case.status == 'passed' %}table-success{% elif case.status == 'failed' %}table-danger{% else %}table-warning{% endif %}">
+                                <td>{{ case.name }}</td>
+                                <td>{{ case.status }}</td>
+                                <td>{{ case.time_ms }} мс</td>
+                                <td class="small">{{ case.message or '' }}</td>
+                            </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                        {% endif %}
+
+                        {% if check_type == 'quality' %}
+                            {% if check.payload.metrics %}
+                            <div class="row mb-2">
+                                {% for key, val in check.payload.metrics.items() %}
+                                <div class="col-md-3">
+                                    <div class="card text-center p-2">
+                                        <small class="text-muted">{{ key }}</small>
+                                        <strong>{{ val }}</strong>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            {% if check.payload.issues %}
+                            <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead><tr>
+                                    <th>Серьёзность</th>
+                                    <th>Строка</th>
+                                    <th>Сообщение</th>
+                                </tr></thead>
+                                <tbody>
+                                {% for issue in check.payload.issues[:20] %}
+                                <tr>
+                                    <td><span class="badge {% if issue.severity in ('error','fatal') %}bg-danger{% elif issue.severity == 'warning' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ issue.severity }}</span></td>
+                                    <td class="text-nowrap">{{ issue.line }}</td>
+                                    <td><code class="small">{{ issue.rule }}</code> {{ issue.message }}</td>
+                                </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                            </div>
+                            {% endif %}
+                        {% endif %}
+
+                        {% if check_type == 'report_structure' and check.payload.required_sections %}
+                        <ul class="list-group">
+                            {% for sec in check.payload.required_sections %}
+                            <li class="list-group-item d-flex justify-content-between">
+                                {{ sec.name }}
+                                {% if sec.found %}
+                                    <span class="text-success"><i class="bi bi-check-circle-fill"></i></span>
+                                {% else %}
+                                    <span class="text-danger"><i class="bi bi-x-circle-fill"></i></span>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+
+                        {% if check_type == 'report_semantic' %}
+                            {% if check.payload.findings %}
+                            {% for f in check.payload.findings %}
+                            <div class="alert {% if f.severity == 'error' %}alert-danger{% elif f.severity == 'warning' %}alert-warning{% else %}alert-info{% endif %} py-2 mb-2" style="font-size: 0.95rem;">
+                                <strong>{% if f.severity == 'error' %}Ошибка{% elif f.severity == 'warning' %}Недочёт{% else %}Рекомендация{% endif %}</strong>: {{ f.message }}
+                                {% if f.evidence %}<br><span class="text-muted" style="font-size: 0.9rem;">{{ f.evidence }}</span>{% endif %}
+                            </div>
+                            {% endfor %}
+                            {% endif %}
+                            {% if check.payload.overall_assessment %}
+                            <p class="mt-2" style="font-size: 0.95rem;"><strong>Общая оценка:</strong> {{ check.payload.overall_assessment }}</p>
+                            {% endif %}
+                        {% endif %}
+
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-chat-left-text"></i> Обратная связь по критериям</div>
+    <div class="card-body">
+        <form id="moderateForm">
+            <div class="table-responsive">
+            <table class="table" style="min-width: 700px;">
+                <thead>
+                    <tr>
+                        <th style="width: 15%;">Критерий</th>
+                        <th style="width: 30%;">Авто-комментарий</th>
+                        <th style="width: 8%;">Авто-балл</th>
+                        <th style="width: 30%;">Комментарий преподавателя</th>
+                        <th style="width: 10%;">Балл преподавателя</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fi in submission.feedback_items %}
+                    <tr data-criterion-id="{{ fi.criterion_id }}">
+                        <td>
+                            <strong>
+                            {% if fi.criterion_id in criteria %}
+                                {{ criteria[fi.criterion_id].title }}
+                            {% else %}
+                                Критерий #{{ fi.criterion_id }}
+                            {% endif %}
+                            </strong>
+                            {% if fi.criterion_id in criteria %}
+                            <br><small class="text-muted">макс: {{ criteria[fi.criterion_id].max_points }}</small>
+                            {% endif %}
+                        </td>
+                        <td><small style="white-space:pre-wrap; font-size: 0.8rem; max-height: 120px; overflow-y: auto; display: block;">{{ fi.auto_comment }}</small></td>
+                        <td><strong>{{ fi.auto_score }}</strong></td>
+                        <td>
+                            <textarea class="form-control form-control-sm teacher-comment" rows="2">{{ fi.teacher_comment or '' }}</textarea>
+                        </td>
+                        <td>
+                            <input type="number" step="0.5" min="0"
+                                   {% if fi.criterion_id in criteria %}max="{{ criteria[fi.criterion_id].max_points }}"{% endif %}
+                                   class="form-control form-control-sm teacher-score"
+                                   value="{{ fi.teacher_score if fi.teacher_score is not none else fi.auto_score }}">
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="2" class="text-end"><strong>Итого:</strong></td>
+                        <td><strong id="draftTotal">{{ submission.grade.draft_score if submission.grade else 0 }}</strong></td>
+                        <td></td>
+                        <td><strong id="finalTotal">0</strong></td>
+                    </tr>
+                </tfoot>
+            </table>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-primary" onclick="saveDraft()">
+                    <i class="bi bi-save"></i> Сохранить черновик
+                </button>
+                <button type="button" class="btn btn-success" onclick="approveAndSend()">
+                    <i class="bi bi-check-circle"></i> Утвердить и отправить в СДО
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const submissionId = {{ submission.id }};
+
+function recalcTotal() {
+    let total = 0;
+    document.querySelectorAll('.teacher-score').forEach(el => {
+        total += parseFloat(el.value) || 0;
+    });
+    document.getElementById('finalTotal').textContent = total.toFixed(2);
+}
+
+document.querySelectorAll('.teacher-score').forEach(el => {
+    el.addEventListener('input', recalcTotal);
+});
+recalcTotal();
+
+function collectFeedback() {
+    const items = [];
+    document.querySelectorAll('#moderateForm tbody tr').forEach(tr => {
+        items.push({
+            criterion_id: parseInt(tr.dataset.criterionId),
+            teacher_comment: tr.querySelector('.teacher-comment').value || null,
+            teacher_score: parseFloat(tr.querySelector('.teacher-score').value),
+        });
+    });
+    return items;
+}
+
+async function saveDraft() {
+    const resp = await fetch(`/api/submissions/${submissionId}/moderate`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({feedback_items: collectFeedback()}),
+    });
+    if (resp.ok) { alert('Черновик сохранён'); }
+    else { alert('Ошибка сохранения'); }
+}
+
+async function approveAndSend() {
+    if (!confirm('Утвердить оценку и отправить в СДО?')) return;
+
+    await fetch(`/api/submissions/${submissionId}/moderate`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({feedback_items: collectFeedback()}),
+    });
+
+    const resp = await fetch(`/api/submissions/${submissionId}/approve`, {
+        method: 'POST',
+    });
+    if (resp.ok) {
+        const data = await resp.json();
+        alert(`Утверждено! Итоговый балл: ${data.final_score}`);
+        location.reload();
+    } else {
+        alert('Ошибка утверждения');
+    }
+}
+</script>
+{% endblock %}

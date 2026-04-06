@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Статистика — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/teacher/assignments">Задания</a></li>
+        <li class="breadcrumb-item"><a href="/teacher/assignment/{{ assignment.id }}/submissions">Работы</a></li>
+        <li class="breadcrumb-item active">Статистика</li>
+    </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2><i class="bi bi-bar-chart"></i> Статистика: {{ assignment.title }}</h2>
+    <a href="/api/assignments/{{ assignment.id }}/export/csv" class="btn btn-outline-success">
+        <i class="bi bi-download"></i> Экспорт в CSV
+    </a>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <h4 class="text-primary">{{ total_submissions }}</h4>
+                <small class="text-muted">Всего попыток</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <h4 class="text-info">{{ unique_students }}</h4>
+                <small class="text-muted">Студентов</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <h4 class="text-success">{{ avg_score }}</h4>
+                <small class="text-muted">Средний балл</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <h4>{{ min_score_val }} — {{ max_score_val }}</h4>
+                <small class="text-muted">Мин — Макс</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-pie-chart"></i> По статусам</div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tbody>
+                        {% set status_labels = {
+                            'created': ('Создана', 'secondary'),
+                            'checking': ('Проверяется', 'warning'),
+                            'needs_fix': ('Требует исправления', 'danger'),
+                            'awaiting_moderation': ('Ожидает модерации', 'info'),
+                            'approved': ('Утверждено', 'success'),
+                            'sent_to_lms': ('Отправлено в СДО', 'success')
+                        } %}
+                        {% for status, count in by_status.items() %}
+                        <tr>
+                            <td>
+                                {% set label = status_labels.get(status, (status, 'secondary')) %}
+                                <span class="badge bg-{{ label[1] }}">{{ label[0] }}</span>
+                            </td>
+                            <td class="text-end"><strong>{{ count }}</strong></td>
+                            <td class="text-end text-muted">
+                                {{ (count / total_submissions * 100) | round(0) }}%
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-bar-chart-fill"></i> Распределение оценок</div>
+            <div class="card-body">
+                {% if scores %}
+                {% for range_name, count in score_ranges.items() %}
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between small">
+                        <span>{{ range_name }}%</span>
+                        <span>{{ count }} работ</span>
+                    </div>
+                    <div class="progress" style="height: 20px;">
+                        {% set pct = (count / scores|length * 100) if scores|length > 0 else 0 %}
+                        <div class="progress-bar {% if '81' in range_name %}bg-success{% elif '61' in range_name %}bg-info{% elif '41' in range_name %}bg-warning{% else %}bg-danger{% endif %}"
+                             style="width: {{ pct }}%">
+                            {% if pct > 10 %}{{ count }}{% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <p class="text-muted">Нет данных для отображения.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if assignment.criteria %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-list-check"></i> Критерии задания</div>
+    <div class="card-body">
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>Критерий</th>
+                    <th>Категория</th>
+                    <th>Макс. балл</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% set cat_labels = {
+                    'code_correctness': 'Корректность кода',
+                    'code_quality': 'Качество кода',
+                    'report_structure': 'Структура отчёта',
+                    'report_content': 'Содержание отчёта'
+                } %}
+                {% for c in assignment.criteria %}
+                <tr>
+                    <td>{{ c.title }}</td>
+                    <td><span class="badge bg-secondary">{{ cat_labels.get(c.category, c.category) }}</span></td>
+                    <td>{{ c.max_points }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% block title %}Настройка задания — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/teacher/assignments">Задания</a></li>
+        <li class="breadcrumb-item active">{{ assignment.title }}</li>
+    </ol>
+</nav>
+
+<h2><i class="bi bi-gear"></i> {{ assignment.title }}</h2>
+
+<ul class="nav nav-tabs mt-3" id="setupTabs">
+    <li class="nav-item">
+        <a class="nav-link active" data-bs-toggle="tab" href="#general">Общие</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" data-bs-toggle="tab" href="#criteria">Критерии</a>
+    </li>
+    {% if assignment.assignment_type in ('code', 'code_and_report') %}
+    <li class="nav-item">
+        <a class="nav-link" data-bs-toggle="tab" href="#tests">Тестовые случаи</a>
+    </li>
+    {% endif %}
+    {% if assignment.assignment_type in ('report', 'code_and_report') %}
+    <li class="nav-item">
+        <a class="nav-link" data-bs-toggle="tab" href="#sections">Разделы отчёта</a>
+    </li>
+    {% endif %}
+</ul>
+
+<div class="tab-content mt-3">
+    <div class="tab-pane fade show active" id="general">
+        <div class="card">
+            <div class="card-body">
+                <form id="generalForm">
+                    <div class="mb-3">
+                        <label class="form-label">Название</label>
+                        <input type="text" class="form-control" id="gen_title" value="{{ assignment.title }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Описание</label>
+                        <textarea class="form-control" id="gen_description" rows="4">{{ assignment.description }}</textarea>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Тип</label>
+                            <select class="form-select" id="gen_type">
+                                <option value="code" {% if assignment.assignment_type == 'code' %}selected{% endif %}>Код</option>
+                                <option value="report" {% if assignment.assignment_type == 'report' %}selected{% endif %}>Отчёт</option>
+                                <option value="code_and_report" {% if assignment.assignment_type == 'code_and_report' %}selected{% endif %}>Код + Отчёт</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Макс. балл</label>
+                            <input type="number" class="form-control" id="gen_max_score" value="{{ assignment.max_score }}">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Дедлайн</label>
+                            <input type="datetime-local" class="form-control" id="gen_deadline"
+                                   value="{{ assignment.deadline.strftime('%Y-%m-%dT%H:%M') if assignment.deadline else '' }}">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Макс. попыток</label>
+                            <input type="number" class="form-control" id="gen_max_attempts" value="{{ assignment.max_attempts }}">
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="saveGeneral()">Сохранить</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="criteria">
+        <div class="card">
+            <div class="card-body">
+                <table class="table" id="criteriaTable">
+                    <thead>
+                        <tr>
+                            <th>Название</th>
+                            <th>Категория</th>
+                            <th>Макс. балл</th>
+                            <th>Порядок</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in assignment.criteria | sort(attribute='sort_order') %}
+                        <tr data-id="{{ c.id }}">
+                            <td>{{ c.title }}</td>
+                            <td><span class="badge bg-secondary">{{ c.category }}</span></td>
+                            <td>{{ c.max_points }}</td>
+                            <td>{{ c.sort_order }}</td>
+                            <td>
+                                <button class="btn btn-outline-danger btn-sm" onclick="deleteCriterion({{ c.id }})">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+                <hr>
+                <h5>Добавить критерий</h5>
+                <div class="row">
+                    <div class="col-md-3 mb-2">
+                        <input type="text" class="form-control" id="crit_title" placeholder="Название">
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <select class="form-select" id="crit_category">
+                            <option value="code_correctness">Корректность кода</option>
+                            <option value="code_quality">Качество кода</option>
+                            <option value="report_structure">Структура отчёта</option>
+                            <option value="report_content">Содержание отчёта</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 mb-2">
+                        <input type="number" class="form-control" id="crit_points" placeholder="Макс. балл" value="25">
+                    </div>
+                    <div class="col-md-2 mb-2">
+                        <input type="number" class="form-control" id="crit_order" placeholder="Порядок" value="0">
+                    </div>
+                    <div class="col-md-2 mb-2">
+                        <button class="btn btn-success w-100" onclick="addCriterion()">
+                            <i class="bi bi-plus"></i> Добавить
+                        </button>
+                    </div>
+                </div>
+                <div class="row mt-1">
+                    <div class="col-12 mb-2">
+                        <input type="text" class="form-control" id="crit_description" placeholder="Описание критерия (необязательно)">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if assignment.assignment_type in ('code', 'code_and_report') %}
+    <div class="tab-pane fade" id="tests">
+        <div class="card">
+            <div class="card-body">
+                <div id="testCasesContainer">
+                    {% if assignment.test_cases %}
+                        {% for tc in assignment.test_cases %}
+                        <div class="test-case-row border rounded p-3 mb-2">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <label class="form-label small">Входные данные</label>
+                                    <textarea class="form-control tc-input" rows="2">{{ tc.input }}</textarea>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small">Ожидаемый вывод</label>
+                                    <textarea class="form-control tc-output" rows="2">{{ tc.expected_output }}</textarea>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small">Скрытый</label>
+                                    <select class="form-select tc-hidden">
+                                        <option value="false" {% if not tc.is_hidden %}selected{% endif %}>Нет</option>
+                                        <option value="true" {% if tc.is_hidden %}selected{% endif %}>Да</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 d-flex align-items-end">
+                                    <button class="btn btn-outline-danger btn-sm" onclick="this.closest('.test-case-row').remove()">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+                <button class="btn btn-outline-success btn-sm mb-3" onclick="addTestCase()">
+                    <i class="bi bi-plus"></i> Добавить тест
+                </button>
+                <br>
+                <button class="btn btn-primary" onclick="saveTestCases()">Сохранить тесты</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if assignment.assignment_type in ('report', 'code_and_report') %}
+    <div class="tab-pane fade" id="sections">
+        <div class="card">
+            <div class="card-body">
+                <div id="sectionsContainer">
+                    {% if assignment.required_sections %}
+                        {% for s in assignment.required_sections %}
+                        <div class="input-group mb-2 section-row">
+                            <input type="text" class="form-control section-name" value="{{ s }}">
+                            <button class="btn btn-outline-danger" onclick="this.closest('.section-row').remove()">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+                <button class="btn btn-outline-success btn-sm mb-3" onclick="addSection()">
+                    <i class="bi bi-plus"></i> Добавить раздел
+                </button>
+                <br>
+                <button class="btn btn-primary" onclick="saveSections()">Сохранить разделы</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const assignmentId = {{ assignment.id }};
+
+if (location.hash) {
+    const tab = document.querySelector(`a[href="${location.hash}"]`);
+    if (tab) {
+        new bootstrap.Tab(tab).show();
+    }
+}
+
+async function saveGeneral() {
+    const deadlineVal = document.getElementById('gen_deadline').value;
+    const data = {
+        title: document.getElementById('gen_title').value,
+        description: document.getElementById('gen_description').value,
+        assignment_type: document.getElementById('gen_type').value,
+        max_score: parseFloat(document.getElementById('gen_max_score').value),
+        max_attempts: parseInt(document.getElementById('gen_max_attempts').value),
+        deadline: deadlineVal ? deadlineVal + ':00' : null,
+    };
+    const resp = await fetch(`/api/assignments/${assignmentId}`, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data),
+    });
+    if (resp.ok) { alert('Сохранено'); location.reload(); }
+    else { alert('Ошибка сохранения'); }
+}
+
+async function addCriterion() {
+    const data = {
+        title: document.getElementById('crit_title').value,
+        description: document.getElementById('crit_description').value || '',
+        category: document.getElementById('crit_category').value,
+        max_points: parseFloat(document.getElementById('crit_points').value),
+        sort_order: parseInt(document.getElementById('crit_order').value),
+    };
+    const resp = await fetch(`/api/assignments/${assignmentId}/criteria`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data),
+    });
+    if (resp.ok) { location.href = location.pathname + '#criteria'; location.reload(); }
+    else { alert('Ошибка'); }
+}
+
+async function deleteCriterion(id) {
+    if (!confirm('Удалить критерий?')) return;
+    const resp = await fetch(`/api/criteria/${id}`, {method: 'DELETE'});
+    if (resp.ok) { location.href = location.pathname + '#criteria'; location.reload(); }
+}
+
+function addTestCase() {
+    const html = `
+    <div class="test-case-row border rounded p-3 mb-2">
+        <div class="row">
+            <div class="col-md-4">
+                <label class="form-label small">Входные данные</label>
+                <textarea class="form-control tc-input" rows="2"></textarea>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small">Ожидаемый вывод</label>
+                <textarea class="form-control tc-output" rows="2"></textarea>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">Скрытый</label>
+                <select class="form-select tc-hidden">
+                    <option value="false" selected>Нет</option>
+                    <option value="true">Да</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button class="btn btn-outline-danger btn-sm" onclick="this.closest('.test-case-row').remove()">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+        </div>
+    </div>`;
+    document.getElementById('testCasesContainer').insertAdjacentHTML('beforeend', html);
+}
+
+async function saveTestCases() {
+    const rows = document.querySelectorAll('.test-case-row');
+    const testCases = Array.from(rows).map(row => ({
+        input: row.querySelector('.tc-input').value,
+        expected_output: row.querySelector('.tc-output').value,
+        is_hidden: row.querySelector('.tc-hidden').value === 'true',
+    }));
+    const resp = await fetch(`/api/assignments/${assignmentId}/test-cases`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({test_cases: testCases}),
+    });
+    if (resp.ok) { alert('Тесты сохранены'); }
+    else { alert('Ошибка'); }
+}
+
+function addSection() {
+    const html = `
+    <div class="input-group mb-2 section-row">
+        <input type="text" class="form-control section-name" placeholder="Название раздела">
+        <button class="btn btn-outline-danger" onclick="this.closest('.section-row').remove()">
+            <i class="bi bi-trash"></i>
+        </button>
+    </div>`;
+    document.getElementById('sectionsContainer').insertAdjacentHTML('beforeend', html);
+}
+
+async function saveSections() {
+    const names = Array.from(document.querySelectorAll('.section-name')).map(el => el.value).filter(v => v);
+    const resp = await fetch(`/api/assignments/${assignmentId}`, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({required_sections: names}),
+    });
+    if (resp.ok) { alert('Разделы сохранены'); }
+    else { alert('Ошибка'); }
+}
+</script>
+{% endblock %}

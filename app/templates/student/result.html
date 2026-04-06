@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Результат проверки — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/student/assignments">Задания</a></li>
+        <li class="breadcrumb-item active">{{ submission.assignment.title }}</li>
+    </ol>
+</nav>
+
+{% if all_submissions is defined and all_submissions | length > 1 %}
+<div class="mb-3">
+    <span class="me-2">Попытки:</span>
+    {% for s in all_submissions %}
+        {% if s.id == submission.id %}
+            <span class="badge bg-primary fs-6 me-1">#{{ s.attempt_number }}</span>
+        {% else %}
+            <a href="/student/submission/{{ s.id }}" class="badge bg-outline-secondary border text-dark text-decoration-none fs-6 me-1">#{{ s.attempt_number }}</a>
+        {% endif %}
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>{{ submission.assignment.title }} — Попытка #{{ submission.attempt_number }}</h2>
+    <span id="statusBadge">
+        {% if submission.status == 'checking' %}
+            <span class="badge bg-warning fs-6"><i class="bi bi-hourglass-split"></i> Проверяется</span>
+        {% elif submission.status == 'awaiting_moderation' %}
+            <span class="badge bg-info fs-6"><i class="bi bi-clock"></i> Ожидает модерации</span>
+        {% elif submission.status == 'approved' %}
+            <span class="badge bg-success fs-6"><i class="bi bi-check-circle"></i> Проверено</span>
+        {% elif submission.status == 'sent_to_lms' %}
+            <span class="badge bg-success fs-6"><i class="bi bi-check-circle-fill"></i> Оценка выставлена</span>
+        {% elif submission.status == 'needs_fix' %}
+            <span class="badge bg-danger fs-6"><i class="bi bi-exclamation-triangle"></i> Требуется исправление</span>
+        {% else %}
+            <span class="badge bg-secondary fs-6">{{ submission.status }}</span>
+        {% endif %}
+    </span>
+</div>
+
+{% if submission.assignment.description %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-journal-text"></i> Описание задания</div>
+    <div class="card-body">
+        <p style="white-space: pre-wrap;">{{ submission.assignment.description }}</p>
+    </div>
+</div>
+{% endif %}
+
+{% if submission.files %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-paperclip"></i> Загруженные файлы</div>
+    <div class="card-body">
+        <ul class="list-unstyled mb-0">
+            {% for f in submission.files %}
+            <li class="mb-1">
+                {% if f.file_type == 'code' %}
+                    <i class="bi bi-file-earmark-code text-primary"></i>
+                {% elif f.file_type == 'report' %}
+                    <i class="bi bi-file-earmark-text text-success"></i>
+                {% else %}
+                    <i class="bi bi-file-earmark text-secondary"></i>
+                {% endif %}
+                <strong>{{ f.original_name }}</strong>
+                <span class="text-muted small">({{ (f.file_size / 1024) | round(1) }} КБ, {{ f.file_type }})</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+{% if submission.status == 'needs_fix' %}
+<div class="alert alert-danger">
+    <i class="bi bi-exclamation-triangle"></i> <strong>Работа требует исправления.</strong>
+    Проверьте формат файлов и попробуйте отправить снова.
+</div>
+{% endif %}
+
+{% if submission.grade and submission.status in ('approved', 'sent_to_lms') %}
+<div class="card mb-4 border-success">
+    <div class="card-body text-center">
+        <h3>
+            Итоговый балл:
+            <strong class="text-success">{{ submission.grade.final_score or submission.grade.draft_score }}</strong>
+            / {{ submission.grade.max_score }}
+        </h3>
+    </div>
+</div>
+{% elif submission.grade and submission.status == 'awaiting_moderation' %}
+<div class="card mb-4 border-info">
+    <div class="card-body text-center">
+        <h3>
+            Предварительный балл:
+            <strong class="text-info">{{ submission.grade.draft_score }}</strong>
+            / {{ submission.grade.max_score }}
+        </h3>
+        <small class="text-muted">Итоговый балл будет выставлен после модерации преподавателем</small>
+    </div>
+</div>
+{% endif %}
+
+{% if submission.feedback_items and submission.status in ('awaiting_moderation', 'approved', 'sent_to_lms') %}
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="bi bi-chat-left-text"></i> Обратная связь по критериям
+        {% if submission.status == 'awaiting_moderation' %}
+            <span class="badge bg-warning ms-2">Предварительная оценка</span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Критерий</th>
+                    <th>Балл</th>
+                    <th>Комментарий</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fi in submission.feedback_items %}
+                <tr>
+                    <td>
+                        {% if fi.criterion_id in criteria %}
+                            {{ criteria[fi.criterion_id].title }}
+                        {% else %}
+                            Критерий #{{ fi.criterion_id }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ fi.teacher_score if fi.teacher_score is not none else fi.auto_score }}</strong>
+                        {% if fi.criterion_id in criteria %}
+                        / {{ criteria[fi.criterion_id].max_points }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if fi.teacher_comment %}
+                            <div class="text-primary">{{ fi.teacher_comment }}</div>
+                        {% endif %}
+                        <div class="text-muted small" style="white-space: pre-wrap;">{{ fi.auto_comment }}</div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if submission.checks %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-gear"></i> Детали проверок</div>
+    <div class="card-body">
+        <div class="accordion" id="checksAccordion">
+            {% for check in submission.checks %}
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#check{{ check.id }}">
+                        {% if check.check_type == 'tests' %}
+                            <i class="bi bi-play-circle"></i>&nbsp; Автотесты
+                            {% if check.payload and check.payload.summary %}
+                                &nbsp;({{ check.payload.summary.passed }}/{{ check.payload.summary.total }})
+                            {% endif %}
+                        {% elif check.check_type == 'quality' %}
+                            <i class="bi bi-code-slash"></i>&nbsp; Качество кода
+                            {% if check.payload and check.payload.issues %}
+                                &nbsp;({{ check.payload.issues | length }} замечаний)
+                            {% endif %}
+                        {% elif check.check_type == 'report_structure' %}
+                            <i class="bi bi-list-check"></i>&nbsp; Структура отчёта
+                        {% elif check.check_type == 'report_semantic' %}
+                            <i class="bi bi-brain"></i>&nbsp; Семантический анализ
+                        {% endif %}
+                    </button>
+                </h2>
+                <div id="check{{ check.id }}" class="accordion-collapse collapse">
+                    <div class="accordion-body">
+                        {% if check.payload %}
+
+                        {% if check.check_type == 'tests' and check.payload.cases %}
+                        <table class="table table-sm">
+                            <thead><tr><th>Тест</th><th>Статус</th><th>Время</th><th>Сообщение</th></tr></thead>
+                            <tbody>
+                            {% for case in check.payload.cases %}
+                            <tr class="{% if case.status == 'passed' %}table-success{% elif case.status == 'failed' %}table-danger{% else %}table-warning{% endif %}">
+                                <td>{{ case.name }}</td>
+                                <td>
+                                    {% if case.status == 'passed' %}<i class="bi bi-check-circle text-success"></i> Пройден
+                                    {% elif case.status == 'failed' %}<i class="bi bi-x-circle text-danger"></i> Не пройден
+                                    {% elif case.status == 'timeout' %}<i class="bi bi-clock text-warning"></i> Таймаут
+                                    {% else %}<i class="bi bi-exclamation-triangle text-warning"></i> {{ case.status }}
+                                    {% endif %}
+                                </td>
+                                <td>{{ case.time_ms }} мс</td>
+                                <td class="small">{{ case.message or '' }}</td>
+                            </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                        {% elif check.check_type == 'tests' and check.payload.summary and check.payload.summary.compile_error %}
+                        <div class="alert alert-danger">Ошибка компиляции: {{ check.payload.summary.compile_error }}</div>
+                        {% endif %}
+
+                        {% if check.check_type == 'quality' %}
+                            {% if check.payload.metrics %}
+                            <div class="row mb-3">
+                                {% if check.payload.metrics.loc is defined %}
+                                <div class="col-md-3"><div class="card text-center p-2"><small class="text-muted">Строк кода</small><strong>{{ check.payload.metrics.loc }}</strong></div></div>
+                                {% endif %}
+                                {% if check.payload.metrics.functions_count is defined %}
+                                <div class="col-md-3"><div class="card text-center p-2"><small class="text-muted">Функций</small><strong>{{ check.payload.metrics.functions_count }}</strong></div></div>
+                                {% endif %}
+                                {% if check.payload.metrics.cyclomatic_complexity_avg is defined %}
+                                <div class="col-md-3"><div class="card text-center p-2"><small class="text-muted">Сложность (ср.)</small><strong>{{ check.payload.metrics.cyclomatic_complexity_avg }}</strong></div></div>
+                                {% endif %}
+                                {% if check.payload.metrics.maintainability_index is defined %}
+                                <div class="col-md-3"><div class="card text-center p-2"><small class="text-muted">Сопровождаемость</small><strong>{{ check.payload.metrics.maintainability_index }}</strong></div></div>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                            {% if check.payload.issues %}
+                            <p class="text-muted">Найдено замечаний: {{ check.payload.issues | length }}</p>
+                            {% for issue in check.payload.issues[:10] %}
+                            <div class="d-flex align-items-start mb-1">
+                                <span class="badge {% if issue.severity in ('error','fatal') %}bg-danger{% elif issue.severity == 'warning' %}bg-warning{% else %}bg-secondary{% endif %} me-2">{{ issue.severity }}</span>
+                                <span class="small">строка {{ issue.line }}: {{ issue.message }}</span>
+                            </div>
+                            {% endfor %}
+                            {% if check.payload.issues | length > 10 %}
+                            <p class="text-muted small mt-1">...и ещё {{ check.payload.issues | length - 10 }}</p>
+                            {% endif %}
+                            {% else %}
+                            <p class="text-success"><i class="bi bi-check-circle"></i> Замечаний по качеству кода не выявлено.</p>
+                            {% endif %}
+                        {% endif %}
+
+                        {% if check.check_type == 'report_structure' and check.payload.required_sections %}
+                        <ul class="list-group">
+                            {% for sec in check.payload.required_sections %}
+                            <li class="list-group-item d-flex justify-content-between">
+                                {{ sec.name }}
+                                {% if sec.found %}
+                                    <span class="text-success"><i class="bi bi-check-circle-fill"></i> Найден</span>
+                                {% else %}
+                                    <span class="text-danger"><i class="bi bi-x-circle-fill"></i> Не найден</span>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% if check.payload.text_length is defined %}
+                        <p class="text-muted small mt-2">Объём текста: {{ check.payload.text_length }} символов</p>
+                        {% endif %}
+                        {% endif %}
+
+                        {% if check.check_type == 'report_semantic' %}
+                            {% if check.payload.findings %}
+                            {% for f in check.payload.findings %}
+                            <div class="alert {% if f.severity == 'error' %}alert-danger{% elif f.severity == 'warning' %}alert-warning{% else %}alert-info{% endif %} py-2">
+                                <strong>{% if f.severity == 'error' %}Ошибка{% elif f.severity == 'warning' %}Недочёт{% else %}Рекомендация{% endif %}</strong>: {{ f.message }}
+                                {% if f.evidence %}<br><small class="text-muted">{{ f.evidence }}</small>{% endif %}
+                            </div>
+                            {% endfor %}
+                            {% endif %}
+                            {% if check.payload.overall_assessment %}
+                            <p class="mt-2"><strong>Общая оценка:</strong> {{ check.payload.overall_assessment }}</p>
+                            {% endif %}
+                        {% endif %}
+
+                        {% endif %}
+                        {% if check.error_message %}
+                            <div class="alert alert-danger">{{ check.error_message }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if submission.status in ('created', 'checking') %}
+<script>
+const submissionId = {{ submission.id }};
+const pollInterval = setInterval(async () => {
+    try {
+        const resp = await fetch(`/api/submissions/${submissionId}/status`);
+        const data = await resp.json();
+        if (data.status !== 'checking' && data.status !== 'created') {
+            clearInterval(pollInterval);
+            window.location.reload();
+        }
+    } catch(e) {}
+}, 5000);
+</script>
+{% endif %}
+{% endblock %}

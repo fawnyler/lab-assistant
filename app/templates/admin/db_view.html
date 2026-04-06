@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ table_name }} — LabAssistant{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/admin/">Админ-панель</a></li>
+        <li class="breadcrumb-item"><a href="/admin/db">База данных</a></li>
+        <li class="breadcrumb-item active">{{ table_name }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2><i class="bi bi-table"></i> {{ table_name }} <span class="badge bg-secondary fs-6">{{ total }} записей</span></h2>
+</div>
+
+{% if rows %}
+<div class="table-responsive">
+    <table class="table table-sm table-hover table-bordered" style="font-size: 0.82rem;">
+        <thead class="table-dark">
+            <tr>
+                {% for col in columns %}
+                <th class="text-nowrap">{{ col }}</th>
+                {% endfor %}
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr id="row_{{ row[columns[0]] }}">
+                {% for col in columns %}
+                <td style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                    title="{{ row[col] }}">
+                    {% if row[col] is none %}
+                        <span class="text-muted">NULL</span>
+                    {% elif row[col] is string and row[col] | length > 80 %}
+                        {{ row[col][:80] }}...
+                    {% else %}
+                        {{ row[col] }}
+                    {% endif %}
+                </td>
+                {% endfor %}
+                <td>
+                    <button class="btn btn-outline-danger btn-sm py-0 px-1"
+                            onclick="deleteRow('{{ table_name }}', {{ row[columns[0]] }})"
+                            title="Удалить">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if total_pages > 1 %}
+<nav>
+    <ul class="pagination pagination-sm justify-content-center">
+        {% if page > 1 %}
+        <li class="page-item"><a class="page-link" href="?page={{ page - 1 }}">&laquo;</a></li>
+        {% endif %}
+        {% for p in range(1, total_pages + 1) %}
+            {% if p <= 3 or p > total_pages - 3 or (p >= page - 1 and p <= page + 1) %}
+        <li class="page-item {% if p == page %}active{% endif %}">
+            <a class="page-link" href="?page={{ p }}">{{ p }}</a>
+        </li>
+            {% elif p == 4 or p == total_pages - 3 %}
+        <li class="page-item disabled"><span class="page-link">...</span></li>
+            {% endif %}
+        {% endfor %}
+        {% if page < total_pages %}
+        <li class="page-item"><a class="page-link" href="?page={{ page + 1 }}">&raquo;</a></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="alert alert-info">Таблица пуста.</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function deleteRow(table, id) {
+    if (!confirm('Удалить запись #' + id + '?')) return;
+    const resp = await fetch('/admin/db/' + table + '/' + id, {method: 'DELETE'});
+    if (resp.ok) {
+        document.getElementById('row_' + id).remove();
+    } else {
+        alert('Ошибка удаления');
+    }
+}
+</script>
+{% endblock %}

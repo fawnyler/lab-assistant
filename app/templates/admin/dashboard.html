@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Панель администратора — LabAssistant{% endblock %}
+
+{% block content %}
+<h2><i class="bi bi-speedometer2"></i> Панель администратора</h2>
+<hr>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center border-primary">
+            <div class="card-body">
+                <h3 class="text-primary">{{ users_count }}</h3>
+                <small class="text-muted">Пользователей</small>
+                <div class="mt-1">
+                    <span class="badge bg-info">{{ students_count }} студ.</span>
+                    <span class="badge bg-warning text-dark">{{ teachers_count }} преп.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-success">
+            <div class="card-body">
+                <h3 class="text-success">{{ assignments_count }}</h3>
+                <small class="text-muted">Заданий</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-info">
+            <div class="card-body">
+                <h3 class="text-info">{{ submissions_count }}</h3>
+                <small class="text-muted">Попыток</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-warning">
+            <div class="card-body">
+                <h3 class="text-warning">{{ by_status.get('awaiting_moderation', 0) }}</h3>
+                <small class="text-muted">Ожидают модерации</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if by_status %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-pie-chart"></i> Попытки по статусам</div>
+    <div class="card-body">
+        <div class="row">
+            {% set status_labels = {
+                'created': ('Создана', 'secondary'),
+                'checking': ('Проверяется', 'warning'),
+                'needs_fix': ('Требует исправления', 'danger'),
+                'awaiting_moderation': ('Ожидает модерации', 'info'),
+                'approved': ('Утверждено', 'success'),
+                'sent_to_lms': ('Отправлено в СДО', 'success')
+            } %}
+            {% for status, count in by_status.items() %}
+            <div class="col-md-4 mb-2">
+                {% set label = status_labels.get(status, (status, 'secondary')) %}
+                <span class="badge bg-{{ label[1] }}">{{ label[0] }}</span>
+                <strong>{{ count }}</strong>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body text-center">
+                <i class="bi bi-people fs-1 text-primary"></i>
+                <h5 class="mt-2">Пользователи</h5>
+                <a href="/admin/users" class="btn btn-outline-primary btn-sm">Управление</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body text-center">
+                <i class="bi bi-database fs-1 text-success"></i>
+                <h5 class="mt-2">База данных</h5>
+                <a href="/admin/db" class="btn btn-outline-success btn-sm">Просмотр</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body text-center">
+                <i class="bi bi-journal-text fs-1 text-info"></i>
+                <h5 class="mt-2">Журнал действий</h5>
+                <a href="/admin/audit" class="btn btn-outline-info btn-sm">Просмотр</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body text-center">
+                <i class="bi bi-shield-lock fs-1 text-warning"></i>
+                <h5 class="mt-2">Настройки LTI</h5>
+                <a href="/admin/lti" class="btn btn-outline-warning btn-sm">Настроить</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
