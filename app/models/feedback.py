@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String, DateTime, Integer, Float, Text, Boolean, ForeignKey
+from sqlalchemy import DateTime, Integer, Float, Text, Boolean, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
@@ -9,7 +9,7 @@ class FeedbackItem(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     submission_id: Mapped[int] = mapped_column(Integer, ForeignKey("submissions.id"))
-    criterion_id: Mapped[int] = mapped_column(Integer, ForeignKey("criteria.id"))
+    criterion_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("criteria.id"), nullable=True)
     auto_comment: Mapped[str] = mapped_column(Text, default="")
     auto_score: Mapped[float] = mapped_column(Float, default=0.0)
     teacher_comment: Mapped[str | None] = mapped_column(Text, nullable=True)

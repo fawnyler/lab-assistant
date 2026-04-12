@@ -164,6 +164,11 @@ def generate_feedback_items(submission_id: int, db: Session):
                 score = calc_code_quality_score(quality_check.payload, criterion.max_points)
                 comment = format_quality_feedback(quality_check.payload)
 
+        elif criterion.category == "code_semantic":
+            code_sem_check = find_check(checks, "code_semantic")
+            if code_sem_check and code_sem_check.payload:
+                score, comment = calc_semantic_score_and_feedback(code_sem_check.payload, criterion)
+
         elif criterion.category == "report_structure":
             struct_check = find_check(checks, "report_structure")
             if struct_check and struct_check.payload:
@@ -183,6 +188,18 @@ def generate_feedback_items(submission_id: int, db: Session):
         )
         db.add(feedback_item)
         total_score += score
+
+    # Штраф за просроченный дедлайн
+    penalty = getattr(submission, 'late_penalty', 0.0) or 0.0
+    if penalty > 0:
+        total_score = max(0, total_score - penalty)
+        penalty_item = FeedbackItem(
+            submission_id=submission_id,
+            criterion_id=None,
+            auto_comment=f"Штраф за сдачу после дедлайна: -{penalty} баллов",
+            auto_score=-penalty,
+        )
+        db.add(penalty_item)
 
     from app.models.assignment import Assignment
     assignment = db.execute(

@@ -19,10 +19,13 @@ class Assignment(Base):
     time_limit_sec: Mapped[int] = mapped_column(Integer, default=30)
     memory_limit_mb: Mapped[int] = mapped_column(Integer, default=256)
     test_cases: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # [{input, expected_output, is_hidden}]
-    required_sections: Mapped[list | None] = mapped_column(JSON, nullable=True)  # ["Цель", "Описание", ...]
+    required_sections: Mapped[list | None] = mapped_column(JSON, nullable=True)  # [{"name": ..., "criteria": ...}]
+    target_groups: Mapped[list | None] = mapped_column(JSON, nullable=True)  # [group_id, ...]
+    created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     course = relationship("Course", back_populates="assignments")
+    author = relationship("User", foreign_keys=[created_by])
     criteria = relationship("Criterion", back_populates="assignment", cascade="all, delete-orphan")
     submissions = relationship("Submission", back_populates="assignment")
 
@@ -35,7 +38,7 @@ class Criterion(Base):
     title: Mapped[str] = mapped_column(String(255))
     description: Mapped[str] = mapped_column(Text, default="")
     max_points: Mapped[float] = mapped_column(Float)
-    category: Mapped[str] = mapped_column(String(30))  # code_correctness, code_quality, report_structure, report_content
+    category: Mapped[str] = mapped_column(String(30))  # code_correctness, code_quality, code_semantic, report_structure, report_content
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     assignment = relationship("Assignment", back_populates="criteria")

@@ -38,7 +38,7 @@
         <tbody>
             {% for s in submissions %}
             <tr>
-                <td>{{ s.student.display_name }}</td>
+                <td>{{ s.student.full_name or s.student.display_name }}</td>
                 <td>#{{ s.attempt_number }}</td>
                 <td>
                     {% if s.status == 'checking' %}
@@ -55,8 +55,8 @@
                         <span class="badge bg-secondary">{{ s.status }}</span>
                     {% endif %}
                 </td>
-                <td>{{ s.grade.draft_score if s.grade else '—' }}</td>
-                <td>{{ s.grade.final_score if s.grade and s.grade.final_score else '—' }}</td>
+                <td class="text-nowrap">{{ (s.grade.draft_score | round(1)) if s.grade else '—' }}</td>
+                <td class="text-nowrap">{{ (s.grade.final_score | round(1)) if s.grade and s.grade.final_score else '—' }}</td>
                 <td>{{ s.submitted_at.strftime('%d.%m.%Y %H:%M') }}</td>
                 <td>
                     <a href="/teacher/submission/{{ s.id }}/moderate" class="btn btn-outline-primary btn-sm">

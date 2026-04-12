@@ -1,8 +1,11 @@
 import re
 import json
+import logging
 from pathlib import Path
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def extract_text(file_path: Path) -> str:
@@ -25,14 +28,19 @@ def extract_text(file_path: Path) -> str:
         raise ValueError(f"Unsupported format: {suffix}")
 
 
-def check_structure(text: str, required_sections: list[str]) -> dict:
-    normalized = text.lower()
+def check_structure(text: str, required_sections: list) -> dict:
     lines = text.split("\n")
 
     sections_result = []
     warnings = []
 
-    for section_name in required_sections:
+    for section in required_sections:
+        # Поддержка обоих форматов: строка или {"name": ..., "criteria": ...}
+        if isinstance(section, dict):
+            section_name = section.get("name", "")
+        else:
+            section_name = str(section)
+
         pattern = re.compile(re.escape(section_name.lower()))
         found = False
         position = None
@@ -64,31 +72,10 @@ def check_structure(text: str, required_sections: list[str]) -> dict:
     }
 
 
-SYSTEM_PROMPT = """
-Ты — ассистент преподавателя, проверяющий текстовый отчёт к лабораторной работе.
-Твоя задача — выявить несоответствия и дать рекомендации по улучшению.
+SYSTEM_PROMPT = """Ты проверяешь отчёт студента. Дай от 2 до 4 замечаний. Каждое замечание — ОДНО предложение. Evidence — максимум 5 слов или null.
 
-Правила:
-1. Оценивай ТОЛЬКО по предоставленным критериям
-2. Каждое замечание привязывай к конкретному критерию
-3. Указывай severity: 'error' (грубая ошибка), 'warning' (недочёт), 'info' (рекомендация)
-4. Цитируй конкретные фрагменты отчёта как evidence
-5. Будь конструктивным — давай рекомендации по исправлению
-6. НЕ выставляй числовые оценки — только замечания
-
-Ответь СТРОГО в формате JSON:
-{
-  "findings": [
-    {
-      "criterion": "название критерия",
-      "severity": "error|warning|info",
-      "message": "описание замечания и рекомендация",
-      "evidence": "цитата из отчёта или null"
-    }
-  ],
-  "overall_assessment": "общая оценка отчёта в 1-2 предложения"
-}
-"""
+JSON-формат (ТОЛЬКО JSON, никакого текста вокруг):
+{"findings":[{"criterion":"название","severity":"error|warning|info","message":"одно предложение","evidence":"до 5 слов или null"}],"overall_assessment":"одно предложение"}"""
 
 USER_PROMPT_TEMPLATE = """
 **Задание:**
@@ -120,26 +107,50 @@ def _make_error_response(error: str) -> dict:
 
 
 def _parse_llm_response(content: str) -> dict:
+    # 1. Прямой парсинг
     try:
         return json.loads(content)
     except json.JSONDecodeError:
         pass
 
-    match = re.search(r'```(?:json)?\s*\n?(.*?)\n?```', content, re.DOTALL)
+    # 2. Извлечение из markdown-блока ```json ... ```
+    match = re.search(r'```(?:json)?\s*\n(.*?)\n\s*```', content, re.DOTALL)
     if match:
         try:
-            return json.loads(match.group(1))
+            return json.loads(match.group(1).strip())
         except json.JSONDecodeError:
             pass
 
-    match = re.search(r'\{.*\}', content, re.DOTALL)
-    if match:
+    # 3. Поиск самого внешнего JSON-объекта { ... }
+    start = content.find('{')
+    end = content.rfind('}')
+    if start != -1 and end > start:
         try:
-            return json.loads(match.group(0))
+            return json.loads(content[start:end + 1])
         except json.JSONDecodeError:
             pass
 
-    return _make_error_response("Не удалось разобрать ответ модели")
+    # 4. Попытка восстановить обрезанный JSON (truncated by max_tokens)
+    if start != -1:
+        fragment = content[start:]
+        # Пробуем закрыть незакрытые скобки
+        for suffix in ['"}]}', '"}],"overall_assessment":"—"}', '"],"overall_assessment":"—"}']:
+            try:
+                return json.loads(fragment + suffix)
+            except json.JSONDecodeError:
+                continue
+
+    # 5. Если ничего не помогло — показываем текст без JSON-обёртки
+    # Убираем JSON-артефакты, оставляем только читаемый текст
+    clean = re.sub(r'[{}\[\]"]', '', content)
+    clean = re.sub(r'\b(findings|criterion|severity|message|evidence|overall_assessment)\b\s*:', '', clean)
+    clean = re.sub(r'\s+', ' ', clean).strip()
+    return {
+        "findings": [{"criterion": "Общее", "severity": "info",
+                      "message": clean[:800] if clean else "Анализ выполнен, но ответ модели не удалось структурировать.",
+                      "evidence": None}],
+        "overall_assessment": "",
+    }
 
 
 def _get_gigachat_token() -> str:
@@ -186,7 +197,7 @@ def _analyze_via_gigachat(user_prompt: str) -> dict:
                     {"role": "user", "content": user_prompt},
                 ],
                 "temperature": 0.3,
-                "max_tokens": 2000,
+                "max_tokens": 3000,
             },
             verify=False,
             timeout=60,
@@ -195,9 +206,11 @@ def _analyze_via_gigachat(user_prompt: str) -> dict:
 
         data = response.json()
         content = data["choices"][0]["message"]["content"]
+        logger.info("GigaChat report response (first 500 chars): %s", content[:500])
         return _parse_llm_response(content)
 
     except Exception as e:
+        logger.error("GigaChat report analysis error: %s", e)
         return _make_error_response(str(e))
 
 

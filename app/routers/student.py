@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Request, Depends
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -8,10 +7,9 @@ from sqlalchemy.orm import selectinload
 from app.database import get_async_db
 from app.models.assignment import Assignment
 from app.models.submission import Submission
-from app.models.course import Course
+from app.templating import templates
 
 router = APIRouter(prefix="/student", tags=["student"])
-templates = Jinja2Templates(directory="app/templates")
 
 
 def get_user(request: Request):
@@ -31,7 +29,18 @@ async def assignments_list(request: Request, db: AsyncSession = Depends(get_asyn
     result = await db.execute(
         select(Assignment).where(Assignment.course_id == course_id).order_by(Assignment.created_at.desc())
     )
-    assignments = result.scalars().all()
+    all_assignments = result.scalars().all()
+
+    # Фильтрация по группе студента
+    group_id = user.get("group_id")
+    assignments = []
+    for a in all_assignments:
+        if not a.target_groups:
+            assignments.append(a)  # Нет ограничений — доступно всем
+        elif group_id and group_id in a.target_groups:
+            assignments.append(a)
+
+    from datetime import datetime
 
     assignment_data = []
     for a in assignments:
@@ -47,6 +56,7 @@ async def assignments_list(request: Request, db: AsyncSession = Depends(get_asyn
             "assignment": a,
             "attempts_used": len(submissions),
             "latest_submission": latest,
+            "deadline_passed": bool(a.deadline and datetime.utcnow() > a.deadline),
         })
 
     return templates.TemplateResponse(request, "student/assignments.html", {
@@ -75,10 +85,14 @@ async def submit_page(request: Request, assignment_id: int, db: AsyncSession = D
     submissions = result.scalars().all()
     attempts_used = len(submissions)
 
+    from datetime import datetime
+    deadline_passed = assignment.deadline and datetime.utcnow() > assignment.deadline
+
     return templates.TemplateResponse(request, "student/submit.html", {
         "user": user,
         "assignment": assignment,
         "attempts_used": attempts_used,
+        "deadline_passed": deadline_passed,
     })
 
 

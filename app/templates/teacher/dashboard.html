@@ -125,16 +125,10 @@
                 </tr>
             </thead>
             <tbody>
-                {% set cat_labels = {
-                    'code_correctness': 'Корректность кода',
-                    'code_quality': 'Качество кода',
-                    'report_structure': 'Структура отчёта',
-                    'report_content': 'Содержание отчёта'
-                } %}
                 {% for c in assignment.criteria %}
                 <tr>
                     <td>{{ c.title }}</td>
-                    <td><span class="badge bg-secondary">{{ cat_labels.get(c.category, c.category) }}</span></td>
+                    <td><span class="badge bg-secondary">{{ cat_label.get(c.category, c.category) }}</span></td>
                     <td>{{ c.max_points }}</td>
                 </tr>
                 {% endfor %}

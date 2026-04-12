@@ -12,6 +12,11 @@
 <h2>{{ assignment.title }}</h2>
 <p class="text-muted">{{ assignment.description }}</p>
 
+{% if assignment.deadline and deadline_passed %}
+<div class="alert alert-warning">
+    <i class="bi bi-clock-fill"></i> <strong>Дедлайн истёк</strong> ({{ assignment.deadline.strftime('%d.%m.%Y %H:%M') }}). Вы можете сдать работу, но будет применён штраф <strong>-10 баллов</strong>.
+</div>
+{% endif %}
 <div class="row">
     <div class="col-md-8">
         <div class="card">
@@ -57,7 +62,7 @@
             <div class="card-header">Информация</div>
             <div class="card-body">
                 <ul class="list-unstyled">
-                    <li><strong>Тип:</strong> {{ assignment.assignment_type }}</li>
+                    <li><strong>Тип:</strong> {{ type_label.get(assignment.assignment_type, assignment.assignment_type) }}</li>
                     <li><strong>Макс. балл:</strong> {{ assignment.max_score }}</li>
                     <li><strong>Лимит времени:</strong> {{ assignment.time_limit_sec }} сек</li>
                     <li><strong>Лимит памяти:</strong> {{ assignment.memory_limit_mb }} МБ</li>

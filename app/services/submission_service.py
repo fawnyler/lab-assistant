@@ -13,6 +13,11 @@ from app.models.check import SubmissionCheck
 from app.models.plagiarism import PlagiarismReport
 from app.services.audit_service import log_action_sync
 
+CODE_EXTENSIONS = {
+    ".py", ".java", ".c", ".cpp", ".h", ".hpp", ".js", ".ts",
+    ".rb", ".go", ".rs", ".cs", ".kt", ".swift", ".r", ".m",
+}
+
 
 class ValidationError(Exception):
     pass
@@ -51,15 +56,21 @@ def run_code_check(submission_id: int, db: Session):
 
             if src.suffix.lower() == ".zip":
                 _extract_zip(src, code_dir)
-            elif src.suffix.lower() == ".py":
+            elif src.suffix.lower() in CODE_EXTENSIONS:
                 shutil.copy2(str(src), str(code_dir / src.name))
             else:
                 raise ValidationError(f"Недопустимое расширение: {src.suffix}")
 
-        py_files = list(code_dir.glob("**/*.py"))
-        if not py_files:
-            raise ValidationError("Не найдены .py файлы в загруженном архиве")
+        all_code_files = [
+            f for f in code_dir.rglob("*")
+            if f.is_file() and f.suffix.lower() in CODE_EXTENSIONS
+        ]
+        if not all_code_files:
+            raise ValidationError("Не найдены файлы с кодом в загруженном архиве")
 
+        py_files = [f for f in all_code_files if f.suffix.lower() == ".py"]
+
+        # --- Функциональные тесты (только Python) ---
         test_check = SubmissionCheck(
             submission_id=submission_id,
             check_type="tests",
@@ -71,7 +82,7 @@ def run_code_check(submission_id: int, db: Session):
 
         log_action_sync(db, None, "check_started", "submission_check", test_check.id)
 
-        if assignment.test_cases:
+        if assignment.test_cases and py_files:
             from app.sandbox.runner import run_in_sandbox
             test_payload = run_in_sandbox(
                 code_dir, assignment.test_cases,
@@ -88,26 +99,33 @@ def run_code_check(submission_id: int, db: Session):
         test_check.completed_at = datetime.utcnow()
         log_action_sync(db, None, "check_completed", "submission_check", test_check.id)
 
-        quality_check = SubmissionCheck(
-            submission_id=submission_id,
-            check_type="quality",
-            status="running",
-            started_at=datetime.utcnow(),
-        )
-        db.add(quality_check)
-        db.flush()
+        # --- Статический анализ pylint/flake8/radon (только Python) ---
+        if py_files:
+            quality_check = SubmissionCheck(
+                submission_id=submission_id,
+                check_type="quality",
+                status="running",
+                started_at=datetime.utcnow(),
+            )
+            db.add(quality_check)
+            db.flush()
 
-        log_action_sync(db, None, "check_started", "submission_check", quality_check.id)
+            log_action_sync(db, None, "check_started", "submission_check", quality_check.id)
 
-        from app.services.code_checker import analyze_code_quality
-        quality_payload = analyze_code_quality(py_files)
+            from app.services.code_checker import analyze_code_quality
+            quality_payload = analyze_code_quality(py_files)
 
-        quality_check.payload = quality_payload
-        quality_check.status = "completed"
-        quality_check.completed_at = datetime.utcnow()
-        log_action_sync(db, None, "check_completed", "submission_check", quality_check.id)
+            quality_check.payload = quality_payload
+            quality_check.status = "completed"
+            quality_check.completed_at = datetime.utcnow()
+            log_action_sync(db, None, "check_completed", "submission_check", quality_check.id)
 
-        _run_plagiarism_check(submission_id, submission, assignment, code_dir, py_files, db)
+        # --- LLM-анализ кода (любой язык) ---
+        _run_code_llm_check(submission_id, assignment, all_code_files, db)
+
+        # --- Антиплагиат (Python) ---
+        if py_files:
+            _run_plagiarism_check(submission_id, submission, assignment, code_dir, py_files, db)
 
         db.flush()
 
@@ -185,9 +203,17 @@ def run_report_check(submission_id: int, db: Session):
         )
     ).scalars().all()
 
-    criteria_list = "\n".join(
-        f"- {c.title}: {c.description}" for c in criteria
-    ) if criteria else "Общее качество отчёта"
+    criteria_parts = [f"- {c.title}: {c.description}" for c in criteria]
+
+    # Добавляем критерии из разделов отчёта (если заданы преподавателем)
+    sections = assignment.required_sections or []
+    for section in sections:
+        if isinstance(section, dict) and section.get("criteria"):
+            criteria_parts.append(
+                f"- Раздел «{section['name']}»: {section['criteria']}"
+            )
+
+    criteria_list = "\n".join(criteria_parts) if criteria_parts else "Общее качество отчёта"
 
     sem_payload = analyze_semantics(
         report_text=report_text,
@@ -200,6 +226,50 @@ def run_report_check(submission_id: int, db: Session):
     sem_check.completed_at = datetime.utcnow()
     log_action_sync(db, None, "check_completed", "submission_check", sem_check.id)
 
+    db.flush()
+
+
+def _run_code_llm_check(
+    submission_id: int,
+    assignment: Assignment,
+    code_files: list[Path],
+    db: Session,
+):
+    """Запускает LLM-анализ кода по критериям преподавателя."""
+    from app.services.code_analyzer_llm import analyze_code_with_llm
+
+    criteria = db.execute(
+        select(Criterion).where(
+            Criterion.assignment_id == assignment.id,
+            Criterion.category.in_(["code_semantic", "code_quality"]),
+        )
+    ).scalars().all()
+
+    criteria_list = "\n".join(
+        f"- {c.title}: {c.description}" for c in criteria
+    ) if criteria else "Общее качество кода, читаемость, структура"
+
+    llm_check = SubmissionCheck(
+        submission_id=submission_id,
+        check_type="code_semantic",
+        status="running",
+        started_at=datetime.utcnow(),
+    )
+    db.add(llm_check)
+    db.flush()
+
+    log_action_sync(db, None, "check_started", "submission_check", llm_check.id)
+
+    llm_payload = analyze_code_with_llm(
+        code_files=code_files,
+        assignment_description=assignment.description or assignment.title,
+        criteria_list=criteria_list,
+    )
+
+    llm_check.payload = llm_payload
+    llm_check.status = "completed"
+    llm_check.completed_at = datetime.utcnow()
+    log_action_sync(db, None, "check_completed", "submission_check", llm_check.id)
     db.flush()
 
 

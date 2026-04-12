@@ -14,15 +14,17 @@
                 <h5 class="card-title">{{ item.assignment.title }}</h5>
                 <p class="card-text text-muted">{{ item.assignment.description[:150] }}{% if item.assignment.description|length > 150 %}...{% endif %}</p>
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="badge bg-info">{{ item.assignment.assignment_type }}</span>
+                    <span class="badge bg-info">{{ type_label.get(item.assignment.assignment_type, item.assignment.assignment_type) }}</span>
                     <span class="text-muted small">Макс. балл: {{ item.assignment.max_score }}</span>
                 </div>
                 <p class="small mb-1">
                     Попыток: {{ item.attempts_used }} / {{ item.assignment.max_attempts }}
                 </p>
                 {% if item.assignment.deadline %}
-                <p class="small text-muted mb-2">
-                    <i class="bi bi-clock"></i> Дедлайн: {{ item.assignment.deadline.strftime('%d.%m.%Y %H:%M') }}
+                <p class="small mb-2 {% if item.deadline_passed %}text-danger{% else %}text-muted{% endif %}">
+                    <i class="bi bi-clock{% if item.deadline_passed %}-fill{% endif %}"></i>
+                    Дедлайн: {{ item.assignment.deadline.strftime('%d.%m.%Y %H:%M') }}
+                    {% if item.deadline_passed %} (просрочен, штраф -10 баллов){% endif %}
                 </p>
                 {% endif %}
 

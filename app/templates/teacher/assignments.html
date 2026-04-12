@@ -26,7 +26,7 @@
             {% for a in assignments %}
             <tr>
                 <td><strong>{{ a.title }}</strong></td>
-                <td><span class="badge bg-info">{{ a.assignment_type }}</span></td>
+                <td><span class="badge bg-info">{{ type_label.get(a.assignment_type, a.assignment_type) }}</span></td>
                 <td>{{ a.max_score }}</td>
                 <td>{{ a.criteria | length }}</td>
                 <td>{{ a.deadline.strftime('%d.%m.%Y %H:%M') if a.deadline else '—' }}</td>
@@ -92,6 +92,15 @@
                             <input type="datetime-local" class="form-control" id="create_deadline">
                         </div>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Группы</label>
+                        <select class="form-select" id="create_groups" multiple size="4">
+                            {% for g in groups %}
+                            <option value="{{ g.id }}">{{ g.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">Зажмите Ctrl/Cmd для выбора нескольких групп. Если не выбрана ни одна — задание доступно всем.</div>
+                    </div>
                 </form>
             </div>
             <div class="modal-footer">
@@ -107,6 +116,7 @@
 <script>
 document.getElementById('createBtn').addEventListener('click', async function() {
     const deadlineVal = document.getElementById('create_deadline').value;
+    const selectedGroups = Array.from(document.getElementById('create_groups').selectedOptions).map(o => parseInt(o.value));
     const data = {
         course_id: {{ user.course_id }},
         title: document.getElementById('create_title').value,
@@ -115,6 +125,7 @@ document.getElementById('createBtn').addEventListener('click', async function() 
         max_score: parseFloat(document.getElementById('create_max_score').value),
         max_attempts: parseInt(document.getElementById('create_max_attempts').value),
         deadline: deadlineVal ? deadlineVal + ':00' : null,
+        target_groups: selectedGroups.length > 0 ? selectedGroups : null,
     };
     try {
         const resp = await fetch('/api/assignments', {

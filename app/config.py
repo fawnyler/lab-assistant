@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     LTI_PRIVATE_KEY_PATH: str = "./keys/private.pem"
     LTI_PUBLIC_KEY_PATH: str = "./keys/public.pem"
 
+    # Moodle REST API (для передачи оценок)
+    MOODLE_URL: str = ""
+    MOODLE_WS_TOKEN: str = ""
+
     @property
     def upload_path(self) -> Path:
         path = Path(self.UPLOAD_DIR)

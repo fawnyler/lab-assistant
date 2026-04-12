@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from datetime import datetime
 from enum import Enum
 
@@ -27,6 +27,7 @@ class SubmissionStatus(str, Enum):
 class CriterionCategory(str, Enum):
     code_correctness = "code_correctness"
     code_quality = "code_quality"
+    code_semantic = "code_semantic"
     report_structure = "report_structure"
     report_content = "report_content"
 
@@ -73,7 +74,8 @@ class AssignmentCreate(BaseModel):
     time_limit_sec: int = 30
     memory_limit_mb: int = 256
     test_cases: list[TestCaseSchema] | None = None
-    required_sections: list[str] | None = None
+    required_sections: list | None = None
+    target_groups: list[int] | None = None
 
 
 class AssignmentUpdate(BaseModel):
@@ -85,7 +87,8 @@ class AssignmentUpdate(BaseModel):
     deadline: datetime | None = None
     time_limit_sec: int | None = None
     memory_limit_mb: int | None = None
-    required_sections: list[str] | None = None
+    required_sections: list | None = None
+    target_groups: list[int] | None = None
 
 
 class AssignmentRead(BaseModel):

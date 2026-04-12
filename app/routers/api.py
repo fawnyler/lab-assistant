@@ -3,7 +3,7 @@ import io
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Request, Depends, UploadFile, File, Form, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Request, Depends, UploadFile, File, Form, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
@@ -76,8 +76,7 @@ async def create_submission(
     if not assignment:
         raise HTTPException(status_code=404, detail="Assignment not found")
 
-    if assignment.deadline and datetime.utcnow() > assignment.deadline:
-        raise HTTPException(status_code=400, detail="Дедлайн сдачи истёк")
+    deadline_passed = assignment.deadline and datetime.utcnow() > assignment.deadline
 
     if code_file and code_file.filename:
         _validate_file_extension(code_file.filename, ALLOWED_CODE_EXTENSIONS, "кода")
@@ -94,11 +93,18 @@ async def create_submission(
     if attempts_used >= assignment.max_attempts:
         raise HTTPException(status_code=400, detail="Maximum attempts exceeded")
 
+    lti_ags = request.session.get("lti_ags", {})
+    lineitem_url = lti_ags.get("lineitem") or lti_ags.get("lineitem_url")
+
+    late_penalty = 10.0 if deadline_passed else 0.0
+
     submission = Submission(
         assignment_id=assignment_id,
         student_id=user["id"],
         attempt_number=attempts_used + 1,
         status="created",
+        lti_lineitem_url=lineitem_url,
+        late_penalty=late_penalty,
     )
     db.add(submission)
     await db.flush()
@@ -135,15 +141,7 @@ async def create_submission(
 
     import threading
 
-    def _safe_run(sid):
-        try:
-            _run_check_sync(sid)
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-
-    t = threading.Thread(target=_safe_run, args=(submission.id,))
-    t.daemon = True
+    t = threading.Thread(target=_run_check_sync, args=(submission.id,), daemon=True)
     t.start()
 
     return {"submission_id": submission.id, "status": submission.status}
@@ -290,6 +288,7 @@ async def create_assignment(
 
     assignment = Assignment(
         course_id=body.course_id,
+        created_by=user["id"],
         title=body.title,
         description=body.description,
         assignment_type=body.assignment_type.value,
@@ -300,6 +299,7 @@ async def create_assignment(
         memory_limit_mb=body.memory_limit_mb,
         test_cases=[tc.model_dump() for tc in body.test_cases] if body.test_cases else None,
         required_sections=body.required_sections,
+        target_groups=body.target_groups,
     )
     db.add(assignment)
     await db.commit()
@@ -488,7 +488,7 @@ async def export_grades_csv(
 
     for s in submissions:
         row = [
-            s.student.display_name if s.student else '?',
+            (s.student.full_name or s.student.display_name) if s.student else '?',
             s.attempt_number,
             s.status,
             s.submitted_at.strftime('%d.%m.%Y %H:%M') if s.submitted_at else '',
@@ -558,17 +558,17 @@ async def assignment_stats(
 
 
 def _run_check_sync(submission_id: int):
-    import logging, traceback, sys
+    import logging
+    import traceback
+
     logging.basicConfig(level=logging.INFO)
-    logger = logging.getLogger("labassistant.dev")
-    print(f"[DEV-THREAD] Started check for submission {submission_id}", file=sys.stderr, flush=True)
+    logger = logging.getLogger("labassistant.checker")
 
     from app.database import SyncSessionLocal
     from app.services.submission_service import (
         run_code_check, run_report_check, ValidationError, ExtractionError,
     )
     from app.services.feedback_generator import generate_feedback_items
-    from app.services.audit_service import log_action_sync
 
     db = SyncSessionLocal()
     try:
@@ -581,51 +581,51 @@ def _run_check_sync(submission_id: int):
 
         submission.status = "checking"
         db.commit()
-        logger.info(f"[DEV] Checking submission {submission_id}...")
+        logger.info(f"Checking submission {submission_id}")
 
         has_critical_error = False
 
         if assignment.assignment_type in ("code", "code_and_report"):
             try:
                 run_code_check(submission_id, db)
-                logger.info(f"[DEV] Code check done for {submission_id}")
+                logger.info(f"Code check done for submission {submission_id}")
             except ValidationError as e:
                 submission.status = "needs_fix"
                 db.commit()
-                logger.warning(f"[DEV] Validation error: {e}")
+                logger.warning(f"Validation error for submission {submission_id}: {e}")
                 return
             except Exception as e:
                 has_critical_error = True
-                logger.error(f"[DEV] Code check error: {e}")
+                logger.error(f"Code check error for submission {submission_id}: {e}")
 
         if assignment.assignment_type in ("report", "code_and_report"):
             try:
                 run_report_check(submission_id, db)
-                logger.info(f"[DEV] Report check done for {submission_id}")
+                logger.info(f"Report check done for submission {submission_id}")
             except (ValidationError, ExtractionError) as e:
                 submission.status = "needs_fix"
                 db.commit()
-                logger.warning(f"[DEV] Report error: {e}")
+                logger.warning(f"Report error for submission {submission_id}: {e}")
                 return
             except Exception as e:
                 has_critical_error = True
-                logger.error(f"[DEV] Report check error: {e}")
+                logger.error(f"Report check error for submission {submission_id}: {e}")
 
         if has_critical_error:
             submission.status = "needs_fix"
             db.commit()
-            logger.error(f"[DEV] Submission {submission_id} has critical errors")
+            logger.error(f"Submission {submission_id} has critical errors")
             return
 
         generate_feedback_items(submission_id, db)
 
         submission.status = "awaiting_moderation"
         db.commit()
-        logger.info(f"[DEV] Submission {submission_id} ready for moderation!")
+        logger.info(f"Submission {submission_id} ready for moderation")
 
     except Exception as e:
         db.rollback()
-        logger.error(f"[DEV] Fatal error for submission {submission_id}: {e}")
+        logger.error(f"Fatal error for submission {submission_id}: {e}")
         traceback.print_exc()
         try:
             submission = db.execute(
@@ -633,9 +633,7 @@ def _run_check_sync(submission_id: int):
             ).scalar_one()
             submission.status = "needs_fix"
             db.commit()
-            logger.info(f"[DEV] Set submission {submission_id} to needs_fix after fatal error")
         except Exception as inner_e:
-            logger.error(f"[DEV] Could not update status: {inner_e}")
+            logger.error(f"Could not update status for submission {submission_id}: {inner_e}")
     finally:
         db.close()
-        logger.info(f"[DEV] Thread finished for submission {submission_id}")

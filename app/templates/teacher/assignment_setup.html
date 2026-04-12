@@ -91,7 +91,7 @@
                         {% for c in assignment.criteria | sort(attribute='sort_order') %}
                         <tr data-id="{{ c.id }}">
                             <td>{{ c.title }}</td>
-                            <td><span class="badge bg-secondary">{{ c.category }}</span></td>
+                            <td><span class="badge bg-secondary">{{ cat_label.get(c.category, c.category) }}</span></td>
                             <td>{{ c.max_points }}</td>
                             <td>{{ c.sort_order }}</td>
                             <td>
@@ -114,6 +114,7 @@
                         <select class="form-select" id="crit_category">
                             <option value="code_correctness">Корректность кода</option>
                             <option value="code_quality">Качество кода</option>
+                            <option value="code_semantic">Семантика кода</option>
                             <option value="report_structure">Структура отчёта</option>
                             <option value="report_content">Содержание отчёта</option>
                         </select>
@@ -187,14 +188,26 @@
     <div class="tab-pane fade" id="sections">
         <div class="card">
             <div class="card-body">
+                <p class="text-muted small">Укажите обязательные разделы отчёта. Для каждого раздела можно задать критерии семантического анализа — они будут переданы в LLM для проверки содержания.</p>
                 <div id="sectionsContainer">
                     {% if assignment.required_sections %}
                         {% for s in assignment.required_sections %}
-                        <div class="input-group mb-2 section-row">
-                            <input type="text" class="form-control section-name" value="{{ s }}">
-                            <button class="btn btn-outline-danger" onclick="this.closest('.section-row').remove()">
-                                <i class="bi bi-trash"></i>
-                            </button>
+                        <div class="section-row border rounded p-3 mb-2">
+                            <div class="d-flex justify-content-between mb-2">
+                                <strong>Раздел</strong>
+                                <button class="btn btn-outline-danger btn-sm" onclick="this.closest('.section-row').remove()">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                            <div class="mb-2">
+                                <input type="text" class="form-control section-name"
+                                       value="{{ s.name if s is mapping else s }}"
+                                       placeholder="Название раздела">
+                            </div>
+                            <div>
+                                <textarea class="form-control section-criteria" rows="2"
+                                          placeholder="Критерии для LLM-анализа (необязательно)">{{ s.criteria if s is mapping else '' }}</textarea>
+                            </div>
                         </div>
                         {% endfor %}
                     {% endif %}
@@ -306,20 +319,36 @@ async function saveTestCases() {
 
 function addSection() {
     const html = `
-    <div class="input-group mb-2 section-row">
-        <input type="text" class="form-control section-name" placeholder="Название раздела">
-        <button class="btn btn-outline-danger" onclick="this.closest('.section-row').remove()">
-            <i class="bi bi-trash"></i>
-        </button>
+    <div class="section-row border rounded p-3 mb-2">
+        <div class="d-flex justify-content-between mb-2">
+            <strong>Раздел</strong>
+            <button class="btn btn-outline-danger btn-sm" onclick="this.closest('.section-row').remove()">
+                <i class="bi bi-trash"></i>
+            </button>
+        </div>
+        <div class="mb-2">
+            <input type="text" class="form-control section-name" placeholder="Название раздела">
+        </div>
+        <div>
+            <textarea class="form-control section-criteria" rows="2"
+                      placeholder="Критерии для LLM-анализа (необязательно)"></textarea>
+        </div>
     </div>`;
     document.getElementById('sectionsContainer').insertAdjacentHTML('beforeend', html);
 }
 
 async function saveSections() {
-    const names = Array.from(document.querySelectorAll('.section-name')).map(el => el.value).filter(v => v);
+    const sections = [];
+    document.querySelectorAll('.section-row').forEach(row => {
+        const name = row.querySelector('.section-name').value.trim();
+        const criteria = row.querySelector('.section-criteria').value.trim();
+        if (name) {
+            sections.push({name: name, criteria: criteria || null});
+        }
+    });
     const resp = await fetch(`/api/assignments/${assignmentId}`, {
         method: 'PUT', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({required_sections: names}),
+        body: JSON.stringify({required_sections: sections}),
     });
     if (resp.ok) { alert('Разделы сохранены'); }
     else { alert('Ошибка'); }

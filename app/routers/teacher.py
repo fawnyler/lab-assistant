@@ -1,19 +1,16 @@
 from fastapi import APIRouter, Request, Depends
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.database import get_async_db
-from app.models.assignment import Assignment, Criterion
+from app.models.assignment import Assignment
 from app.models.submission import Submission
-from app.models.grade import Grade
-from app.models.user import User
-from app.models.course import Course
+from app.models.group import Group
+from app.templating import templates
 
 router = APIRouter(prefix="/teacher", tags=["teacher"])
-templates = Jinja2Templates(directory="app/templates")
 
 
 def require_teacher(request: Request):
@@ -33,14 +30,21 @@ async def assignments_list(request: Request, db: AsyncSession = Depends(get_asyn
     result = await db.execute(
         select(Assignment)
         .options(selectinload(Assignment.criteria))
-        .where(Assignment.course_id == course_id)
+        .where(
+            Assignment.course_id == course_id,
+            Assignment.created_by == user["id"],
+        )
         .order_by(Assignment.created_at.desc())
     )
     assignments = result.scalars().all()
 
+    result = await db.execute(select(Group).order_by(Group.name))
+    groups = result.scalars().all()
+
     return templates.TemplateResponse(request, "teacher/assignments.html", {
         "user": user,
         "assignments": assignments,
+        "groups": groups,
     })
 
 

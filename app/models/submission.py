@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String, DateTime, Integer, ForeignKey, UniqueConstraint
+from sqlalchemy import String, DateTime, Integer, Float, ForeignKey, UniqueConstraint, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
@@ -18,6 +18,8 @@ class Submission(Base):
     # created, checking, needs_fix, awaiting_moderation, approved, sent_to_lms
     submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    lti_lineitem_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    late_penalty: Mapped[float] = mapped_column(Float, default=0.0)
 
     assignment = relationship("Assignment", back_populates="submissions")
     student = relationship("User", back_populates="submissions")

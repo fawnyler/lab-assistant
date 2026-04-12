@@ -13,7 +13,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>
         <i class="bi bi-pencil-square"></i>
-        {{ submission.student.display_name }} — Попытка #{{ submission.attempt_number }}
+        {{ submission.student.full_name or submission.student.display_name }} — Попытка #{{ submission.attempt_number }}
     </h2>
     <div>
         {% if submission.status == 'awaiting_moderation' %}
@@ -93,10 +93,18 @@
                             {% if check.payload and check.payload.issues %}
                                 &nbsp;({{ check.payload.issues | length }} замечаний)
                             {% endif %}
+                        {% elif check_type == 'code_semantic' %}
+                            <i class="bi bi-robot"></i>&nbsp; Семантический анализ кода
+                            {% if check.payload and check.payload.findings %}
+                                &nbsp;({{ check.payload.findings | length }} замечаний)
+                            {% endif %}
                         {% elif check_type == 'report_structure' %}
                             <i class="bi bi-list-check"></i>&nbsp; Структура отчёта
                         {% elif check_type == 'report_semantic' %}
-                            <i class="bi bi-brain"></i>&nbsp; Семантический анализ
+                            <i class="bi bi-file-earmark-text"></i>&nbsp; Семантический анализ отчёта
+                            {% if check.payload and check.payload.findings %}
+                                &nbsp;({{ check.payload.findings | length }} замечаний)
+                            {% endif %}
                         {% endif %}
                     </button>
                 </h2>
@@ -154,6 +162,22 @@
                             {% endif %}
                         {% endif %}
 
+                        {% if check_type == 'code_semantic' %}
+                            {% if check.payload.findings %}
+                            {% for f in check.payload.findings %}
+                            <div class="alert {% if f.severity == 'error' %}alert-danger{% elif f.severity == 'warning' %}alert-warning{% else %}alert-info{% endif %} py-2 mb-2" style="font-size: 0.95rem;">
+                                <strong>{% if f.severity == 'error' %}Ошибка{% elif f.severity == 'warning' %}Недочёт{% else %}Рекомендация{% endif %}</strong>: {{ f.message | clean_llm }}
+                                {% if f.evidence and '{' not in f.evidence %}<br><span class="text-muted" style="font-size: 0.9rem;">{{ f.evidence }}</span>{% endif %}
+                            </div>
+                            {% endfor %}
+                            {% else %}
+                            <p class="text-success"><i class="bi bi-check-circle"></i> Замечаний по семантике кода не выявлено.</p>
+                            {% endif %}
+                            {% if check.payload.overall_assessment %}
+                            <p class="mt-2" style="font-size: 0.95rem;"><strong>Общая оценка:</strong> {{ check.payload.overall_assessment }}</p>
+                            {% endif %}
+                        {% endif %}
+
                         {% if check_type == 'report_structure' and check.payload.required_sections %}
                         <ul class="list-group">
                             {% for sec in check.payload.required_sections %}
@@ -173,8 +197,8 @@
                             {% if check.payload.findings %}
                             {% for f in check.payload.findings %}
                             <div class="alert {% if f.severity == 'error' %}alert-danger{% elif f.severity == 'warning' %}alert-warning{% else %}alert-info{% endif %} py-2 mb-2" style="font-size: 0.95rem;">
-                                <strong>{% if f.severity == 'error' %}Ошибка{% elif f.severity == 'warning' %}Недочёт{% else %}Рекомендация{% endif %}</strong>: {{ f.message }}
-                                {% if f.evidence %}<br><span class="text-muted" style="font-size: 0.9rem;">{{ f.evidence }}</span>{% endif %}
+                                <strong>{% if f.severity == 'error' %}Ошибка{% elif f.severity == 'warning' %}Недочёт{% else %}Рекомендация{% endif %}</strong>: {{ f.message | clean_llm }}
+                                {% if f.evidence and '{' not in f.evidence %}<br><span class="text-muted" style="font-size: 0.9rem;">{{ f.evidence }}</span>{% endif %}
                             </div>
                             {% endfor %}
                             {% endif %}
@@ -219,11 +243,11 @@
                             {% endif %}
                             </strong>
                             {% if fi.criterion_id in criteria %}
-                            <br><small class="text-muted">макс: {{ criteria[fi.criterion_id].max_points }}</small>
+                            <br><small class="text-muted">макс: {{ criteria[fi.criterion_id].max_points | round(1) }}</small>
                             {% endif %}
                         </td>
                         <td><small style="white-space:pre-wrap; font-size: 0.8rem; max-height: 120px; overflow-y: auto; display: block;">{{ fi.auto_comment }}</small></td>
-                        <td><strong>{{ fi.auto_score }}</strong></td>
+                        <td class="text-nowrap"><strong>{{ fi.auto_score | round(1) }}</strong></td>
                         <td>
                             <textarea class="form-control form-control-sm teacher-comment" rows="2">{{ fi.teacher_comment or '' }}</textarea>
                         </td>

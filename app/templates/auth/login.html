@@ -10,6 +10,13 @@
                     <i class="bi bi-mortarboard-fill text-primary"></i><br>
                     Вход в LabAssistant
                 </h3>
+
+                {% if request.query_params.get('registered') %}
+                <div class="alert alert-success py-2">
+                    Регистрация прошла успешно. Войдите с вашим логином и паролем.
+                </div>
+                {% endif %}
+
                 {% if errors is defined and errors %}
                 <div class="alert alert-danger py-2">
                     <ul class="mb-0 small">
@@ -22,31 +29,21 @@
 
                 <form method="post" action="/login">
                     <div class="mb-3">
-                        <label for="username" class="form-label">Фамилия Имя</label>
+                        <label for="username" class="form-label">Имя пользователя</label>
                         <input type="text" class="form-control" id="username" name="username"
                                value="{{ username if username is defined else '' }}"
-                               placeholder="Иванов Иван"
-                               minlength="3" maxlength="50" required autofocus>
-                        <div class="form-text">Введите фамилию и имя (например: Иванов Иван).</div>
+                               placeholder="ivanov.ivan"
+                               required autofocus>
                     </div>
                     <div class="mb-3">
                         <label for="password" class="form-label">Пароль</label>
                         <input type="password" class="form-control" id="password" name="password"
-                               minlength="6" maxlength="128" required>
-                        <div class="form-text">Не менее 6 символов, хотя бы одна буква и одна цифра.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label for="role" class="form-label">Роль</label>
-                        <select class="form-select" id="role" name="role">
-                            <option value="student" {% if role is defined and role == 'student' %}selected{% endif %}>Студент</option>
-                            <option value="teacher" {% if role is defined and role == 'teacher' %}selected{% endif %}>Преподаватель</option>
-                            <option value="admin" {% if role is defined and role == 'admin' %}selected{% endif %}>Администратор</option>
-                        </select>
+                               required>
                     </div>
                     <button type="submit" class="btn btn-primary w-100">Войти</button>
                 </form>
-                <p class="text-muted text-center mt-3 small">
-                    Если аккаунт не найден, он будет создан автоматически.
+                <p class="text-center mt-3 small">
+                    Нет аккаунта? <a href="/register">Зарегистрироваться</a> (для студентов)
                 </p>
             </div>
         </div>

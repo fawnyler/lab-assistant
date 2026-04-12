@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Регистрация — LabAssistant{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card shadow">
+            <div class="card-body p-4">
+                <h3 class="card-title text-center mb-4">
+                    <i class="bi bi-person-plus-fill text-primary"></i><br>
+                    Регистрация студента
+                </h3>
+
+                {% if errors is defined and errors %}
+                <div class="alert alert-danger py-2">
+                    <ul class="mb-0 small">
+                        {% for err in errors %}
+                        <li>{{ err }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                <form method="post" action="/register">
+                    <div class="mb-3">
+                        <label for="username" class="form-label">Логин</label>
+                        <input type="text" class="form-control" id="username" name="username"
+                               value="{{ username if username is defined else '' }}"
+                               placeholder="ivanov.ivan"
+                               minlength="3" maxlength="50" required autofocus>
+                        <div class="form-text">Латинские буквы, цифры, точки и подчёркивания.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="display_name" class="form-label">ФИО</label>
+                        <input type="text" class="form-control" id="display_name" name="display_name"
+                               value="{{ display_name if display_name is defined else '' }}"
+                               placeholder="Иванов Иван Сергеевич"
+                               minlength="3" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="email" name="email"
+                               value="{{ email if email is defined else '' }}"
+                               placeholder="ivanov@student.mospolytech.ru"
+                               required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="group_id" class="form-label">Группа</label>
+                        <select class="form-select" id="group_id" name="group_id" required>
+                            <option value="" disabled {% if not (group_id is defined and group_id) %}selected{% endif %}>Выберите группу</option>
+                            {% for g in groups %}
+                            <option value="{{ g.id }}" {% if group_id is defined and group_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Пароль</label>
+                        <input type="password" class="form-control" id="password" name="password"
+                               minlength="6" maxlength="128" required>
+                        <div class="form-text">Не менее 6 символов, хотя бы одна буква и одна цифра.</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Зарегистрироваться</button>
+                </form>
+                <p class="text-center mt-3 small">
+                    Уже есть аккаунт? <a href="/login">Войти</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

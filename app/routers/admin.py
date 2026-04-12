@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, inspect
+from sqlalchemy import select, func, text
 
 from app.database import get_async_db, Base
 from app.models.lti import LtiConfig
@@ -11,9 +10,9 @@ from app.models.assignment import Assignment
 from app.models.submission import Submission
 from app.models.audit import AuditLog
 from app.schemas.schemas import LtiConfigCreate
+from app.templating import templates
 
 router = APIRouter(prefix="/admin", tags=["admin"])
-templates = Jinja2Templates(directory="app/templates")
 
 
 def require_admin(request: Request):
