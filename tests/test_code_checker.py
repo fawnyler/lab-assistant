@@ -22,7 +22,7 @@ def test_code_correctness_compile_error():
 def test_code_quality_no_issues():
     result = {"issues": [], "metrics": {"maintainability_index": 85}}
     score = calc_code_quality_score(result, 20.0)
-    assert score == 20.0 
+    assert score == 20.0  # бонус +10% = 22, но ограничено max_points=20
 
 
 def test_code_quality_with_issues():
@@ -35,4 +35,5 @@ def test_code_quality_with_issues():
         "metrics": {"maintainability_index": 50},
     }
     score = calc_code_quality_score(result, 20.0)
+    # penalty: 0.20 + 0.10 + 0.02 = 0.32 → score = 20 * 0.68 = 13.6
     assert score == 13.6

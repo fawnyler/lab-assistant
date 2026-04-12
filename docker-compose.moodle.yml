@@ -1,0 +1,48 @@
+# Тестовый Moodle для демонстрации LTI-интеграции
+# Запуск: docker compose -f docker-compose.moodle.yml up -d
+# Moodle: http://localhost:8080  (логин: user / bitnami)
+
+services:
+  mariadb:
+    image: bitnami/mariadb:latest
+    environment:
+      ALLOW_EMPTY_PASSWORD: "yes"
+      MARIADB_USER: bn_moodle
+      MARIADB_DATABASE: bitnami_moodle
+      MARIADB_CHARACTER_SET: utf8mb4
+      MARIADB_COLLATE: utf8mb4_unicode_ci
+    volumes:
+      - mariadb_data:/bitnami/mariadb
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  moodle:
+    image: bitnamilegacy/moodle:latest
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+    environment:
+      MOODLE_DATABASE_HOST: mariadb
+      MOODLE_DATABASE_PORT_NUMBER: "3306"
+      MOODLE_DATABASE_USER: bn_moodle
+      MOODLE_DATABASE_NAME: bitnami_moodle
+      ALLOW_EMPTY_PASSWORD: "yes"
+      MOODLE_USERNAME: user
+      MOODLE_PASSWORD: bitnami
+      MOODLE_EMAIL: admin@example.com
+      MOODLE_SITE_NAME: "Mospolytech LMS (test)"
+      MOODLE_LANG: ru
+    volumes:
+      - moodle_data:/bitnami/moodle
+      - moodledata:/bitnami/moodledata
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+volumes:
+  mariadb_data:
+  moodle_data:
+  moodledata:

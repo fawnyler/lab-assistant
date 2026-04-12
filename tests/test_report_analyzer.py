@@ -22,7 +22,7 @@ def test_check_structure_missing():
 
     found_count = sum(1 for s in result["required_sections"] if s["found"])
     assert found_count == 2
-    assert len(result["warnings"]) == 2 
+    assert len(result["warnings"]) == 2  # 2 missing sections
 
 
 def test_structure_score():
@@ -36,7 +36,7 @@ def test_structure_score():
         "text_length": 1000,
     }
     score = calc_structure_score(payload, 20.0)
-    assert score == 15.0
+    assert score == 15.0  # 3/4 * 20 = 15
 
 
 def test_structure_score_short_text():
@@ -47,4 +47,4 @@ def test_structure_score_short_text():
         "text_length": 100,
     }
     score = calc_structure_score(payload, 20.0)
-    assert score == 10.0 
+    assert score == 10.0  # 1/1 * 20 * 0.5 = 10 (штраф за короткий текст)
